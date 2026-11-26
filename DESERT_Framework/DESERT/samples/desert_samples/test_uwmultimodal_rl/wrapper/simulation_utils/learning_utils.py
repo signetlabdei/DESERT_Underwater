@@ -1,16 +1,10 @@
 from .desert_utils import *
-from tqdm import trange
-import tqdm
-import numpy as np
 from pathlib import Path
+from tqdm import trange
 import pandas as pd
+import numpy as np
+import tqdm
 import json
-
-def log_on_wandb(csv_path: Path):
-    logged = evaluate_performance_metrics(csv_path)
-    logged = logged.mean()
-    logged = logged.to_dict()
-    wandb.log(logged, commit=True)
 
 def log_on_file(csv_path: Path, out_path: Path):
     logged = evaluate_performance_metrics(csv_path)

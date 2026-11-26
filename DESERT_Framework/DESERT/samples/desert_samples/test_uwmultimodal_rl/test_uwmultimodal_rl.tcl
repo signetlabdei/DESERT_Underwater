@@ -266,7 +266,6 @@ set opt(il)                        [expr 1.0e-6]
 set opt(shuntRes)                  [expr 1.49e9]
 set opt(sensitivity)               0.26
 set opt(LUTpath)                   "../../dbs/optical_noise/LUT.txt"
-set opt(atten_LUT)                 "../../dbs/optical_attenuation/lut_532nm/lut_532nm_CTD001.csv"
 set opt(threshold)                 10
 
 ########################
@@ -277,8 +276,8 @@ set opt(threshold)                 10
 Module/UW/CBR set debug_                                 $opt(debug)
 
 # CSMA ALOHA
-Module/UW/CSMA_ALOHA_RL set buffer_pkts_  $opt(queues_max_size)      ;# Set this to cap the CSMA buffers
-Module/UW/CSMA_ALOHA_RL set debug_        $opt(debug)
+Module/UW/CSMA_ALOHA_RL set buffer_pkts_                 $opt(queues_max_size)      ;# Set this to cap the CSMA buffers
+Module/UW/CSMA_ALOHA_RL set debug_                       $opt(debug)
 
 # ACOUSTIC PHY
 Module/UW/PHYSICAL  set BitRate_                         $opt(bitrate)
