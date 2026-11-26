@@ -54,7 +54,7 @@ public:
 
 CsmaAlohaRl::CsmaAlohaRl()
 	: CsmaAloha()
-	, info_vec_ptr(nullptr)
+	, info_vec_ptr()
 {
 }
 
@@ -99,19 +99,28 @@ CsmaAlohaRl::crLayCommand(ClMessage *m)
 void
 CsmaAlohaRl::recvFromUpperLayers(Packet *p)
 {
-	if ((has_buffer_queue && (Q.size() < buffer_pkts)) || !has_buffer_queue) {
-		CsmaAloha::recvFromUpperLayers(p);
+	if (((has_buffer_queue == true) && (Q.size() < buffer_pkts)) ||
+			(has_buffer_queue == false)) {
+		initPkt(p, CSMA_DATA_PKT);
+		Q.push(p);
+		incrUpperDataRx();
+		waitStartTime();
+
+		if (curr_state == CSMA_STATE_IDLE) {
+			refreshReason(CSMA_REASON_DATA_PENDING);
+			stateListen();
+		}
 	} else {
+		incrDiscardedPktsTx();
 		if (info_vec_ptr != nullptr) {
 			hdr_cmn *ch = HDR_CMN(p);
-			for (auto it = info_vec_ptr->begin(); it != info_vec_ptr->end();
-					++it) {
+			for (auto it = info_vec_ptr->begin(); it != info_vec_ptr->end(); it++) {
 				if (it->packet_id_ == ch->uid() && it->action_ != 2) {
 					it->delay_ = -1;
 				}
 			}
 		}
-		CsmaAloha::recvFromUpperLayers(p);
+		drop(p, 1, CSMA_DROP_REASON_BUFFER_FULL);
 	}
 }
 
@@ -122,6 +131,7 @@ CsmaAlohaRl::recvSyncClMsg(ClMessage *m)
 		std::vector<Info> *v = dynamic_cast<ClMsgInfoVecPointer *>(m)->getInfoVecPointer();
 		info_vec_ptr = v;
 		return 0;
+	} else {
+		return MMac::recvSyncClMsg(m);
 	}
-	return Module::recvSyncClMsg(m);
 }

@@ -1,10 +1,10 @@
-import pandas as pd
-from io import StringIO
 from random import random
+from io import StringIO
+from .const import *
+import pandas as pd
+import numpy as np
 import subprocess
 import os
-from .const import *
-import numpy as np
 
 KEY_ORDER = [
     "rng_stream",
