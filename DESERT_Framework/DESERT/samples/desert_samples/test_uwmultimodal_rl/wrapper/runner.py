@@ -1,4 +1,5 @@
 import simulation_utils as sim
+import waypoint_generator
 from pathlib import Path
 import numpy as np
 import argparse
@@ -49,6 +50,13 @@ def run(rng_seed=None, resume=False):
 
     config = default_config.copy()
 
+    if os.path.exists("node_0_path.csv") and os.path.exists("node_2_path.csv"):
+        print("Waypoint files already exist. Skipping generation.")
+    else:
+        print("Generating waypoint files...")
+        waypoint_generator.generate_waypoints()
+        print("Waypoint files generated.")
+
     if resume:
         parser = argparse.ArgumentParser(description='Resume a campaign')
         parser.add_argument('--campaign_folder', default='', type=str, help='Campaign folder')
@@ -86,7 +94,7 @@ def run(rng_seed=None, resume=False):
         elif config["mode"] == 1:
             out_folder = out_folder.joinpath("ground_truth/op/")
         elif config["mode"] == 2:
-            out_folder = out_folder.joinpath("deleteme/")
+            out_folder = out_folder.joinpath("rl_results/")
         elif config["mode"] == 3:
             out_folder = out_folder.joinpath("baseline/distance/")
         elif config["mode"] == 4:
