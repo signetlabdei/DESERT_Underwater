@@ -203,8 +203,8 @@ set opt(starttime)                      1
 set opt(stoptime)                       30000.0
 set opt(txduration)                     [expr $opt(stoptime) - $opt(starttime)]
 
-set opt(waypoint_file_0)                "../node_0_path.csv"
-set opt(waypoint_file_2)                "../node_2_path.csv"
+set opt(waypoint_file_0)                "node_0_path.csv"
+set opt(waypoint_file_2)                "node_2_path.csv"
 
 # UW/INTERFERENCE
 set opt(maxinterval_)                   20.0
