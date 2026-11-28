@@ -47,4 +47,27 @@ typedef struct hdr_uwdflooding {
 	}
 } hdr_uwdflooding;
 
+/**
+ * <i>hdr_uwdflooding_notification</i> describes packets used by <i>UWDFLOODING</i>.
+ */
+typedef struct hdr_uwdflooding_notification {
+
+	static int offset_; /**< Required by the PacketHeaderManager. */
+
+	/**
+	 * Reference to the offset_ variable.
+	 */
+	inline static int &
+	offset()
+	{
+		return offset_;
+	}
+
+	inline static struct hdr_uwdflooding_notification *
+	access(const Packet *p)
+	{
+		return (struct hdr_uwdflooding_notification *) p->access(offset_);
+	}
+} hdr_uwdflooding_notification;
+
 #endif

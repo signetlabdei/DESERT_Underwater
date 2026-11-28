@@ -48,7 +48,6 @@ Cyguwcpflooding_Init()
 	return 0;
 }
 
-
 packet_t PT_UWCPFLOODING_NOTIFICATION;
 extern "C" int
 Uwcpflooding_Notification_Init()

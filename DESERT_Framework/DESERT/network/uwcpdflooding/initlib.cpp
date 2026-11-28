@@ -34,10 +34,14 @@
 extern EmbeddedTcl MUwCPDfloodingInitTclCode;
 
 packet_t PT_UWCPDFLOODING;
+packet_t PT_UWCPDFLOODING_NOTIFICATION;
+
+// Tcl calls only <Library>_Init() on "load libuwcpdflooding.so": every packet type has to be registered here
 extern "C" int
 Uwcpdflooding_Init()
 {
 	PT_UWCPDFLOODING = p_info::addPacket("CPDFLOODING");
+	PT_UWCPDFLOODING_NOTIFICATION = p_info::addPacket("CPDFLOODING_NOTIFICATION");
 	MUwCPDfloodingInitTclCode.load();
 	return 0;
 }
@@ -46,22 +50,5 @@ extern "C" int
 Cyguwcpdflooding_Init()
 {
 	Uwcpdflooding_Init();
-	return 0;
-}
-
-
-packet_t PT_UWCPDFLOODING_NOTIFICATION;
-extern "C" int
-Uwcpdflooding_Notification_Init()
-{
-	PT_UWCPDFLOODING_NOTIFICATION = p_info::addPacket("CPDFLOODING_NOTIFICATION");
-	MUwCPDfloodingInitTclCode.load();
-	return 0;
-}
-
-extern "C" int
-Uwdcpflooding_Notification()
-{
-	Uwcpdflooding_Notification_Init();
 	return 0;
 }

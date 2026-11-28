@@ -26,27 +26,12 @@
 # OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF 
 # ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #
-# @file   uwflooding-defaults.tcl
-# @author Giovanni Toso
-# @version 1.0.0
-
-load libmphy.so
-load libuwip.so
-load libuwmll.so
-load libuwstaticrouting.so
-load libuwudp.so
-load libuwcbr.so
-load libuwapplication.so
-load libpackeruwapplication.so
-load libuwaloha.so
-load libuwcsmaaloha.so
-load libuwal.so
+#
+# @file   uwdflooding-defaults.tcl
 
 PacketHeaderManager set tab_(PacketHeader/DFLOODING) 1
-PacketHeaderManager set tab_(PacketGeader/DFLOODING_NOTIFICATION) 1
 
-Module/UW/DFLOODING set t_max_                    65
-Module/UW/DFLOODING set t_min_                    5
-Module/UW/DFLOODING set t_dupl_                   20
-Module/UW/DFLOODING set n_dupl_                   2.5
-
+Module/UW/DFLOODING set t_min_    5     ;# minimum delay before a relay (s)
+Module/UW/DFLOODING set t_max_    65    ;# maximum delay before a relay (s)
+Module/UW/DFLOODING set n_dupl_   2.5   ;# threshold on the number of duplicates (may be non-integer)
+Module/UW/DFLOODING set t_dupl_   20    ;# duplicates are counted within t_dupl_ after the first copy (s)

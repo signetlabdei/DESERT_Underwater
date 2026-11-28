@@ -34,10 +34,14 @@
 extern EmbeddedTcl MUwDfloodingInitTclCode;
 
 packet_t PT_UWDFLOODING;
+packet_t PT_UWDFLOODING_NOTIFICATION;
+
+// Tcl calls only <Library>_Init() on "load libuwdflooding.so": every packet type has to be registered here
 extern "C" int
 Uwdflooding_Init()
 {
 	PT_UWDFLOODING = p_info::addPacket("DFLOODING");
+	PT_UWDFLOODING_NOTIFICATION = p_info::addPacket("DFLOODING_NOTIFICATION");
 	MUwDfloodingInitTclCode.load();
 	return 0;
 }
@@ -46,22 +50,5 @@ extern "C" int
 Cyguwdflooding_Init()
 {
 	Uwdflooding_Init();
-	return 0;
-}
-
-
-packet_t PT_UWDFLOODING_NOTIFICATION;
-extern "C" int
-Uwdflooding_Notification_Init()
-{
-	PT_UWDFLOODING_NOTIFICATION = p_info::addPacket("DFLOODING_NOTIFICATION");
-	MUwDfloodingInitTclCode.load();
-	return 0;
-}
-
-extern "C" int
-Uwdflooding_Notification()
-{
-	Uwdflooding_Notification_Init();
 	return 0;
 }

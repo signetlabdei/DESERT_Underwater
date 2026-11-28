@@ -26,27 +26,14 @@
 # OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF 
 # ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #
-# @file   uwflooding-defaults.tcl
-# @author Giovanni Toso
-# @version 1.0.0
-
-load libmphy.so
-load libuwip.so
-load libuwmll.so
-load libuwstaticrouting.so
-load libuwudp.so
-load libuwcbr.so
-load libuwapplication.so
-load libpackeruwapplication.so
-load libuwaloha.so
-load libuwcsmaaloha.so
-load libuwal.so
+#
+# @file   uwcpdflooding-defaults.tcl
 
 PacketHeaderManager set tab_(PacketHeader/CPDFLOODING) 1
-PacketHeaderManager set tab_(PacketGeader/CPDFLOODING_NOTIFICATION) 1
 
-Module/UW/CPDFLOODING set t_max_                    65
-Module/UW/CPDFLOODING set t_min_                    5
-Module/UW/CPDFLOODING set t_dupl_                   20
-Module/UW/CPDFLOODING set n_dupl_                   2.5
-
+Module/UW/CPDFLOODING set t_min_      5     ;# minimum base delay before a relay (s)
+Module/UW/CPDFLOODING set t_max_      65    ;# maximum base delay before a relay (s)
+Module/UW/CPDFLOODING set n_dupl_     2.5   ;# threshold on the number of duplicates (may be non-integer)
+Module/UW/CPDFLOODING set t_dupl_     20    ;# duplicates are counted within t_dupl_ after the first copy (s)
+Module/UW/CPDFLOODING set alpha_      0.1   ;# neighbour k is covered if CP_u(k) >= alpha_
+Module/UW/CPDFLOODING set min_known_  3     ;# m: a first copy is not relayed (all covered) only if >= m neighbours are known

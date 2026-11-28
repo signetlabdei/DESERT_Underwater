@@ -26,9 +26,11 @@
 # OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF 
 # ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #
-# @file   uwflooding-defaults.tcl
-# @author Giovanni Toso
-# @version 1.0.0
+#
+# @file   uwcpflooding-defaults.tcl
 
 PacketHeaderManager set tab_(PacketHeader/CPFLOODING) 1
-PacketHeaderManager set tab_(PacketGeader/CPFLOODING_NOTIFICATION) 1
+
+Module/UW/CPFLOODING set backoff_     100   ;# T_b: the relay waits backoff_ / (1 + TE) (s)
+Module/UW/CPFLOODING set alpha_       0.8   ;# neighbour k is covered if CP_u(k) >= alpha_
+Module/UW/CPFLOODING set min_known_   3     ;# m: a first copy is not relayed (all covered) only if >= m neighbours are known

@@ -1,45 +1,52 @@
 //
-// Created by mike on 8/3/26.
+// Copyright (c) 2017 Regents of the SIGNET lab, University of Padova.
+// All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+// 3. Neither the name of the University of Padova (SIGNET lab) nor the
+//    names of its contributors may be used to endorse or promote products
+//    derived from this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
+// TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS;
+// OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+// WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR
+// OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
+// ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 
 #ifndef UWCPFLOODING_H
 #define UWCPFLOODING_H
 
-
 #include "uwcpflooding-hdr.h"
 
+#include <module.h>
+#include <packet.h>
 #include <timer-handler.h>
-#include <uwcbr-module.h>
-#include <uwip-clmsg.h>
 #include <uwip-module.h>
 
-#include "mphy.h"
-#include "packet.h"
-#include <module.h>
-#include <tclcl.h>
-
-#include <cmath>
-#include <ctime>
-#include <fstream>
-#include <iostream>
-#include <limits>
-#include <list>
 #include <map>
-#include <rng.h>
-#include <sstream>
-#include <string>
-#include <vector>
-#include <algorithm>
-#include <set>
-#include <uwphysical.h>
-#include <clmsg-stats.h>
-#include <clmsg-discovery.h>
-#include <clmsg-stats.h>
-#include <uwstats-utilities.h>
+#include <stdint.h>
 
 class UwCPFloodingHandler;
+
 /**
  * UwCPFlooding class is used to represent the routing layer of a node.
+ * It implements Collective Flooding (Zhu et al., NSDI'10); the link
+ * correlation is learned from reception records carried by the data frames
+ * instead of hello messages.
  */
 class UwCPFlooding : public Module
 {
@@ -47,139 +54,106 @@ class UwCPFlooding : public Module
 public:
 	friend class UwCPFloodingHandler;
 
-    /**
-     * Constructor of UwCPFlooding class.
-     */
-    UwCPFlooding();
-
-    /**
-     * Destructor of UwCPFlooding class.
-     */
-    virtual ~UwCPFlooding();
-
-protected:
-    /*****************************
-     |     Internal Functions    |
-     *****************************/
-    /**
-     * TCL command interpreter. It implements the following OTcl methods:
-     *
-     * @param argc Number of arguments in <i>argv</i>.
-     * @param argv Array of strings which are the command parameters (Note that
-     * <i>argv[0]</i> is the name of the object).
-     * @return TCL_OK or TCL_ERROR whether the command has been dispatched
-     * successfully or not.
-     *
-     */
-    virtual int command(int, const char *const *);
-
-    /**
-     * Performs the reception of packets from upper and lower layers.
-     *
-     * @param Packet* Pointer to the packet will be received.
-     */
-    virtual void recv(Packet *);
-
-    /**
-     * Cross-Layer messages synchronous interpreter.
-     *
-     * @param ClMessage* an instance of ClMessage that represent the message
-     * received
-     * @return <i>0</i> if successful.
-     */
-    virtual int recvSyncClMsg(ClMessage *);
-
-    /**
-     * Cross-Layer messages asynchronous interpreter. Used to retrieve the IP
-     * of the current node from the IP module.
-     *
-     * @param ClMessage* an instance of ClMessage that represent the message
-     * received and used for the answer.
-     * @return <i>0</i> if successful.
-     */
-    virtual int recvAsyncClMsg(ClMessage *);
-
-    /**
-     * Returns a nsaddr_t address from an IP written as a string in the form
-     * "x.x.x.x".
-     *
-     * @param char* IP in string form
-     * @return nsaddr_t that contains the IP converted from the input string
-     */
-    static nsaddr_t str2addr(const char *);
-
-    /**
-     * Return a string with an IP in the classic form "x.x.x.x" converting an
-     * ns2 nsaddr_t address.
-     *
-     * @param nsaddr_t& ns2 address
-     * @return String that contains a printable IP in the classic form "x.x.x.x"
-     */
-    static std::string printIP(const nsaddr_t &);
-
-    /**
-     * Get the value of the TTL for a packet.
-     *
-     * @param p pointer to the packet for which the ttl has to be computed.
-     * @return the ttl for that packet
-     */
-    uint8_t getTTL(Packet *p) const;
-
-private:
-    // Variables
-	double rx_power; // Мощность полезного сигнала
-	double noise;    // Шум
-	double interf;   // Помехи/Интерференция
-	double sinr;     // SINR
-	double ber;      // BER
-	double per;      // PER
-	bool   is_err;   // Была ли ошибка приема
-
-    uint8_t ipAddr_;
-    long packets_forwarded_; /**< Number of packets forwarded by this module. */
-    std::ostringstream osstream_; /**< Used to convert to string. */
-
-	double te_;  /**< Transmission Efficiency */
-	double time_window = 5000; /**< Time window */
+	/**
+	 * Constructor of UwCPFlooding class.
+	 */
+	UwCPFlooding();
 
 	/**
-	* Stats pointer, dynamically allocated by method setStats
-	**/
-	Stats* stats_ptr;
+	 * Destructor of UwCPFlooding class.
+	 */
+	virtual ~UwCPFlooding();
 
-	typedef struct {
-		double nd;
-		double timestamp;
-		uint8_t prev_prev_hop_;
-		bool is_relayed;
-		UwCPFloodingHandler* timer;
-		std::map<uint8_t, double> coverage_map;
-		std::map<uint8_t, double> coverage_timestamps;
-	} packet_state;
+protected:
+	/**
+	 * TCL command interpreter.
+	 *
+	 * @param argc Number of arguments in <i>argv</i>.
+	 * @param argv Array of strings which are the command parameters (Note that
+	 * <i>argv[0]</i> is the name of the object).
+	 * @return TCL_OK or TCL_ERROR whether the command has been dispatched
+	 * successfully or not.
+	 */
+	virtual int command(int, const char *const *);
 
-	typedef std::map<uint16_t, packet_state> map_packets_state;
-	typedef std::map<uint8_t, map_packets_state>
-		map_all_packets; /**< Typedef for a map of the packet
-							  (saddr, map_packets_state). */
+	/**
+	 * Performs the reception of packets from upper and lower layers.
+	 *
+	 * @param Packet* Pointer to the packet will be received.
+	 */
+	virtual void recv(Packet *);
 
-	map_all_packets my_all_packets_; /**< Map of all packets (forwarded + pending). */
+	/**
+	 * Cross-Layer messages asynchronous interpreter. Used to get the linear
+	 * SINR of the last received packet from the PHY (CLMSG_UWPHY_NEW).
+	 *
+	 * @param ClMessage* an instance of ClMessage that represent the message
+	 * received and used for the answer.
+	 * @return <i>0</i> if successful.
+	 */
+	virtual int recvAsyncClMsg(ClMessage *);
 
-	std::set<uint8_t> U_u;                       // Множество непокрытых соседей U(u)
-	std::map<uint8_t, double> link_quality_neighbors; // L(u,k)
-	std::map<std::pair<uint8_t, uint8_t>, std::set<uint16_t>> neighbors; // Bvu, Bvk
+private:
+	/**
+	 * State of one packet on this node. A packet is identified by the pair
+	 * (source address, uid).
+	 */
+	struct packet_state {
+		UwCPFloodingHandler *timer = nullptr; /**< Relay timer; after the first
+												 copy nullptr means the
+												 packet is already relayed or
+												 not relayed at all. */
+		std::map<uint8_t, double> coverage; /**< Coverage probability
+											   CP_u(k) of this packet for
+											   every neighbour k. */
+	};
 
-    /**
-     * Copy constructor declared as private. It is not possible to create a new
-     * UwCPFlooding object passing to its constructor another UwCPFlooding object.
-     *
-     * @param UwCPFlooding& UwCPFlooding object.
-     */
-    UwCPFlooding(const UwCPFlooding &);
+	typedef std::map<uint16_t, packet_state>
+			map_packet_states; /**< Typedef for the states of the packets of
+								  one source (uid, packet_state). */
+	typedef std::map<uint8_t, map_packet_states>
+			map_source_states; /**< Typedef for the states of the packets of
+								  all sources (saddr, map_packet_states). */
 
-    /**
-     * Assignment operator declared as private.
-     */
-    UwCPFlooding &operator=(const UwCPFlooding &);
+	/**
+	 * Reception record of the transmissions of one node: a bitmap and the
+	 * transmission number its bit 0 refers to.
+	 */
+	struct rx_record {
+		uint16_t last = 0; /**< Number of the newest transmission received:
+							  bit 0 of bits refers to it. */
+		uint64_t bits = 0; /**< Bit i is 1 if transmission last - i was
+							  received. */
+	};
+
+	typedef std::map<uint8_t, rx_record>
+			map_rx_records; /**< Typedef for the reception records of the
+							   neighbours (v, rx_record). */
+
+	uint8_t ipAddr_; /**< IP address of this node. */
+	long packets_forwarded_; /**< Number of packets relayed by this node. */
+	double backoff_; /**< T_b: the relay delay is backoff_ / (1 + TE) [s]. */
+	double alpha_; /**< Neighbour k is covered if CP_u(k) >= alpha_. */
+	int min_known_; /**< m: a first copy is not relayed because all
+					   neighbours are covered only if at least m neighbours
+					   are known. */
+	uint16_t tx_count_; /**< Number of data transmissions of this node so
+							 far; the n-th transmission carries tx_seq_ = n. */
+	double sinr_; /**< Linear SINR of the last received packet. */
+	map_source_states packet_states_; /**< States of all the packets received
+										 by this node. */
+	std::map<uint8_t, double> link_quality_; /**< Link quality L(u,v) of
+												every neighbour v; its keys
+												are the neighbour set N(u). */
+	map_rx_records my_records_; /**< Which transmissions of every neighbour
+								   v this node received. */
+	std::map<uint8_t, map_rx_records>
+			reported_records_; /**< Records reported by every neighbour k:
+								  which transmissions of v node k
+								  received. */
+	map_rx_records::const_iterator
+			next_report_; /**< Neighbour whose record is attached to the next
+							 transmission; it goes round my_records_. */
 
 	/**
 	 * Forward a packet after timer expiration.
@@ -187,21 +161,28 @@ private:
 	 * @param p Packet to forward.
 	 */
 	void doForward(Packet *p);
+
+	/**
+	 * Not copyable: packet_states_ holds raw pointers to the timers and to
+	 * the stored packets, a copy would free them twice.
+	 */
+	UwCPFlooding(const UwCPFlooding &) = delete;
+	UwCPFlooding &operator=(const UwCPFlooding &) = delete;
 };
 
 class UwCPFloodingHandler : public TimerHandler
 {
 public:
-    UwCPFloodingHandler(UwCPFlooding* m, Packet *p);
-    virtual ~UwCPFloodingHandler();
-	Packet* pkt() const;
+	UwCPFloodingHandler(UwCPFlooding *m, Packet *p);
+	virtual ~UwCPFloodingHandler();
+	Packet *pkt() const;
 
 protected:
-    void expire(Event *e);
+	void expire(Event *e);
 
 private:
-    UwCPFlooding *module_;
-    Packet *pkt_;
+	UwCPFlooding *module_;
+	Packet *pkt_;
 };
 
 #endif // UWCPFLOODING_H

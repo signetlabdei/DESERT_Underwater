@@ -1,3 +1,4 @@
+//
 // Copyright (c) 2017 Regents of the SIGNET lab, University of Padova.
 // All rights reserved.
 //
@@ -25,21 +26,35 @@
 // OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
 // ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
+// UwCPFlooding - Collective Flooding (Zhu et al., NSDI'10).
+//   - u is this node, v the node that transmitted the received copy, k the
+//     node from which v received it (prev_prev_hop_), N(u) the known
+//     neighbours of u.
+//   - CP_u(k) is the probability that neighbour k already has the packet;
+//     k is covered if CP_u(k) >= alpha_. U(u) is the set of the neighbours
+//     that are not covered.
+//   - TE(u) = sum over k in U(u) of L(u,k) * (1 - CP_u(k)); a relay waits
+//     backoff_ / (1 + TE(u)). The paper gives no formula, only "the higher
+//     TE, the smaller the back-off" (Sec. 4.4).
+//   - Every received copy updates CP_u and TE(u). If U(u) becomes empty the
+//     relay is cancelled, otherwise the timer is restarted from now
+//     (Sec. 4.2).
+//   - First copy: if U(u) is already empty and at least min_known_
+//     neighbours are known, the packet is not relayed.
+//   - P_v(k|u) is computed from the reception records carried by the data
+//     frames, instead of hello messages.
+//
 
-
-#include <set>
-#include <algorithm>
-#include <vector>
-// include uwphy clmsg
-#include "uwphy-clmsg.h"
-#include "uwcpflooding-hdr.h"
 #include "uwcpflooding.h"
+#include "uwcpflooding-hdr.h"
+#include "uwphy-clmsg.h"
 
-extern packet_t PT_UWCPFLOODING;
-extern packet_t PT_UWCPFLOODING_NOTIFICATION;
+#include <algorithm>
+#include <cmath>
 
 int hdr_uwcpflooding::offset_ = 0; /**< Offset used to access in
 										<i>hdr_uwcpflooding</i> packets header. */
+const int hdr_uwcpflooding::bytes_;
 
 /**
  * Adds the module for UwCPFlooding in ns2.
@@ -47,16 +62,16 @@ int hdr_uwcpflooding::offset_ = 0; /**< Offset used to access in
 static class UwCPFloodingModuleClass : public TclClass
 {
 public:
-    UwCPFloodingModuleClass()
-        : TclClass("Module/UW/CPFLOODING")
-    {
-    }
+	UwCPFloodingModuleClass()
+		: TclClass("Module/UW/CPFLOODING")
+	{
+	}
 
-    TclObject*
-    create(int, const char *const *)
-    {
-        return (new UwCPFlooding());
-    }
+	TclObject *
+	create(int, const char *const *)
+	{
+		return (new UwCPFlooding());
+	}
 } class_mod_uwcpflooding;
 
 /**
@@ -65,18 +80,18 @@ public:
 static class UwCPFloodingPktClass : public PacketHeaderClass
 {
 public:
-    UwCPFloodingPktClass()
-        : PacketHeaderClass("PacketHeader/CPFLOODING", sizeof(hdr_uwcpflooding))
-    {
-        this->bind();
-        bind_offset(&hdr_uwcpflooding::offset_);
-    }
+	UwCPFloodingPktClass()
+		: PacketHeaderClass("PacketHeader/CPFLOODING", sizeof(hdr_uwcpflooding))
+	{
+		this->bind();
+		bind_offset(&hdr_uwcpflooding::offset_);
+	}
 } class_uwcpflooding_pkt;
 
-UwCPFloodingHandler::UwCPFloodingHandler(UwCPFlooding *m, Packet* p)
-    : TimerHandler()
-    , module_(m)
-    , pkt_(p)
+UwCPFloodingHandler::UwCPFloodingHandler(UwCPFlooding *m, Packet *p)
+	: TimerHandler()
+	, module_(m)
+	, pkt_(p)
 {
 }
 
@@ -87,20 +102,28 @@ UwCPFloodingHandler::~UwCPFloodingHandler()
 void
 UwCPFloodingHandler::expire(Event *e)
 {
-    module_->doForward(pkt_);
+	module_->doForward(pkt_);
 }
 
-Packet*
+Packet *
 UwCPFloodingHandler::pkt() const
 {
-    return pkt_;
+	return pkt_;
 }
 
 UwCPFlooding::UwCPFlooding()
-    : ipAddr_(0)
-    , packets_forwarded_(0)
-    , te_(0.0)
+	: ipAddr_(0)
+	, packets_forwarded_(0)
+	, backoff_(100.0)
+	, alpha_(0.8)
+	, min_known_(3)
+	, tx_count_(0)
+	, sinr_(0.0)
+	, next_report_(my_records_.end())
 { // Binding to TCL variables.
+	bind("backoff_", &backoff_);
+	bind("alpha_", &alpha_);
+	bind("min_known_", &min_known_);
 } /* UwCPFlooding::UwCPFlooding */
 
 UwCPFlooding::~UwCPFlooding()
@@ -108,671 +131,287 @@ UwCPFlooding::~UwCPFlooding()
 } /* UwCPFlooding::~UwCPFlooding */
 
 int
-UwCPFlooding::recvSyncClMsg(ClMessage *m)
-{
-	return Module::recvSyncClMsg(m);
-} /* UwCPFlooding::recvSyncClMsg */
-
-// Retrieve sinr phy async clmsg
-int
 UwCPFlooding::recvAsyncClMsg(ClMessage *m)
 {
-
 	if (m->type() == CLMSG_UWPHY_NEW) {
-		auto msg = dynamic_cast<ClMsgNew*>(m);
-		if(msg) {
-			auto sinr= msg->getSinr();
-			printOnLog(Logger::LogLevel::INFO, "UWCPFLOODING",
-				"recvAysyncClMsg(ClMessage *)::sinr = " + 
-						to_string(sinr) + "linear.");
+		ClMsgNew *msg = dynamic_cast<ClMsgNew *>(m);
+		if (msg) {
+			sinr_ = msg->getSinr();
+			printOnLog(Logger::LogLevel::DEBUG, "UWCPFLOODING",
+					"recvAsyncClMsg(ClMessage *)::SINR " + std::to_string(sinr_) + " (linear).");
 		}
 	}
-
-    return Module::recvAsyncClMsg(m);
+	return Module::recvAsyncClMsg(m);
 } /* UwCPFlooding::recvAsyncClMsg */
 
 void
 UwCPFlooding::doForward(Packet *p)
 {
-    hdr_uwcpflooding *fh = HDR_UWCPFLOODING(p);
-    hdr_uwip *iph = HDR_UWIP(p);
-    hdr_cmn *ch = HDR_CMN(p);
+	hdr_uwip *iph = HDR_UWIP(p);
+	hdr_cmn *ch = HDR_CMN(p);
+	hdr_uwcpflooding *fh = HDR_UWCPFLOODING(p);
 
-	// UPDATE COVERAGE PROBABILITY
-    map_all_packets::iterator it = my_all_packets_.find(iph->saddr());
-    if (it != my_all_packets_.end()) {
-        map_packets_state::iterator it2 = it->second.find(ch->uid());
-        if (it2 != it->second.end()) {
-            packet_state &st = it2->second;
-            auto& local_cp = st.coverage_map;
-            te_ = 0.0;
-            for (const auto& pair : link_quality_neighbors) {
-                uint8_t curr_k = pair.first;
-                double Luk = pair.second;
-                double cprobK = local_cp[curr_k];
-            	cprobK = 1 - (1 - cprobK) * (1 - Luk);
-            	local_cp[curr_k] = cprobK;
-            	if (cprobK < 0.9)
-					te_ += Luk * (1.0 - cprobK);
-            }
-            fh->prev_prev_hop_ = st.prev_prev_hop_;
-            st.is_relayed = true;
-            st.timer = nullptr;
-        }
-    }
+	// my transmission number and the record of the neighbour whose turn it is; they overwrite
+	// the header of the previous sender, which has the same size, so ch->size() does not change.
+	// my_records_ is not empty: it holds the node I received this packet from.
+	fh->tx_seq_ = ++tx_count_;
+	if (next_report_ == my_records_.end())
+		next_report_ = my_records_.begin(); // std::map does not wrap around: back to the first neighbour
+	fh->rec_node_ = next_report_->first;
+	fh->rec_last_ = next_report_->second.last;
+	fh->rec_map_ = static_cast<uint32_t>(next_report_->second.bits & 0xFFFFFFFFull);
+	++next_report_;
 
-    sendDown(p);
-    packets_forwarded_++;
+	// the state exists: it was created at the first copy, when the timer was set
+	packet_state &state = packet_states_[iph->saddr()][ch->uid()];
+	state.timer = nullptr; // relayed; the handler is still inside expire(): do not delete it here
 
-	printOnLog(Logger::LogLevel::DEBUG,
-			"UWCPFLOODING",
-			"doForward()::Packet relayed " + std::to_string(ch->uid()) + ")");
-}
+	packets_forwarded_++;
+	printOnLog(Logger::LogLevel::DEBUG, "UWCPFLOODING",
+			"doForward(Packet *)::Relay timer expired: packet " + std::to_string(ch->uid()) +
+			" from " + std::to_string(iph->saddr()) + " sent down.");
+	sendDown(p);
+} /* UwCPFlooding::doForward */
 
 int
 UwCPFlooding::command(int argc, const char *const *argv)
 {
-    Tcl &tcl = Tcl::instance();
+	Tcl &tcl = Tcl::instance();
 
-    if (argc == 2) {
-        if (strcasecmp(argv[1], "getpacketsforwarded") == 0) {
-            tcl.resultf("%lu", packets_forwarded_);
-            return TCL_OK;
-        } else if (strcasecmp(argv[1], "getfloodingheadersize") == 0) {
-            tcl.resultf("%d", sizeof(hdr_uwcpflooding));
-            return TCL_OK;
-        }
-    } else if (argc == 3) {
-        if (strcasecmp(argv[1], "addr") == 0) {
-            ipAddr_ = static_cast<uint8_t>(atoi(argv[2]));
-            if (ipAddr_ == 0) {
-                fprintf(stderr, "0 is not a valid IP address");
-                return TCL_ERROR;
-            }
-            return TCL_OK;
-        }
-    }
-    return Module::command(argc, argv);
+	if (argc == 2) {
+		if (strcasecmp(argv[1], "getpacketsforwarded") == 0) {
+			tcl.resultf("%lu", packets_forwarded_);
+			return TCL_OK;
+		} else if (strcasecmp(argv[1], "getfloodingheadersize") == 0) {
+			tcl.resultf("%d", hdr_uwcpflooding::bytes_);
+			return TCL_OK;
+		}
+	} else if (argc == 3) {
+		if (strcasecmp(argv[1], "addr") == 0) {
+			ipAddr_ = static_cast<uint8_t>(atoi(argv[2]));
+			if (ipAddr_ == 0) {
+				std::cerr << "0 is not a valid IP address" << std::endl;
+				return TCL_ERROR;
+			}
+			return TCL_OK;
+		}
+	}
+	return Module::command(argc, argv);
 } /* UwCPFlooding::command */
 
 void
 UwCPFlooding::recv(Packet *p)
 {
-    hdr_cmn *ch = HDR_CMN(p);
-    hdr_uwip *iph = HDR_UWIP(p);
-    hdr_uwcpflooding *flh = HDR_UWCPFLOODING(p);
-	hdr_MPhy *ph = HDR_MPHY(p);
-
-
-    if (!ch->error()) {
-        if (ch->direction() == hdr_cmn::UP) {
-
-        	double snr_linear = (ph && ph->Pn > 0.0) ? (ph->Pr / ph->Pn) : 1.0;
-        	double ber = 0.5 * std::erfc(std::sqrt(snr_linear));
-        	double num_bits = static_cast<double>(ch->size() * 8);
-        	double link_quality =
-        		(num_bits > 0.0) ? std::exp(num_bits * std::log1p(-ber)) : 1.0;
-
-        	std::cout << "[LINK] "
-			  << "Pr=" << (ph ? ph->Pr : 0.0)
-			  << ", Pn=" << (ph ? ph->Pn : 0.0)
-			  << ", SNR=" << snr_linear
-			  << ", BER=" << ber
-			  << ", bits=" << num_bits
-			  << ", quality=" << link_quality
-			  << std::endl;
-
-        	uint8_t u = ipAddr_;
-        	uint8_t v = ch->prev_hop_;
-        	uint8_t prev_k = flh->prev_prev_hop_;
-
-        	link_quality_neighbors[v] = link_quality;
-        	auto& Bvu = neighbors[std::make_pair(v, u)];
-        	auto& Bkv = neighbors[std::make_pair(prev_k, v)];
-        	Bvu.insert(ch->uid());
-        	Bkv.insert(ch->uid());
-
-            // if (trace_path_)
-            //     this->writePathInTrace(p, "RECV_DTA");
-
-            if (iph->daddr() == 0) {
-                std::cerr << "Destination address not set." << std::endl;
-                // if (trace_path_)
-                //     this->writePathInTrace(p, "FREE_DTA");
-                Packet::free(p);
-                return;
-            }
-
-            // 2. ПАКЕТ ПРЕДНАЗНАЧЕН ЭТОМУ УЗЛУ (НАЗНАЧЕНИЕ)
-            if (iph->daddr() == ipAddr_) {
-                // Отправляем уведомление
-                Packet *notif = Packet::alloc();
-
-                hdr_uwcpflooding *flh_ = HDR_UWCPFLOODING(notif);
-                flh_->prev_prev_hop_ = ch->prev_hop_;
-
-                hdr_cmn *ch_ = HDR_CMN(notif);
-                ch_->ptype() = PT_UWCPFLOODING_NOTIFICATION;
-                ch_->size() = 0;
-                ch_->uid() = ch->uid();
-                ch_->direction() = hdr_cmn::DOWN;
-                ch_->prev_hop_ = ipAddr_;
-                ch_->next_hop() = UWIP_BROADCAST;
-
-                hdr_uwip *iph_ = HDR_UWIP(notif);
-                iph_->saddr() = iph->saddr();
-                iph_->daddr() = UWIP_BROADCAST;
-
-                // if (trace_path_)
-                //     this->writePathInTrace(notif, "FRWD_NTFC");
-
-                sendDown(notif);
-                //
-                // if (trace_path_)
-                //     this->writePathInTrace(p, "SDUP_DTA");
-                sendUp(p);
-                return;
-            }
-
-            // Пакет от самого себя (loopback) - сбрасываем
-            if (iph->saddr() == ipAddr_) {
-                // if (trace_path_)
-                //     this->writePathInTrace(p, "FREE_DTA");
-                Packet::free(p);
-                return;
-            }
-
-            // 3. BROADCAST ПАКЕТ
-            if (iph->daddr() == UWIP_BROADCAST) {
-                ch->size() -= sizeof(hdr_uwcpflooding);
-                // if (trace_path_)
-                //     this->writePathInTrace(p, "SDUP_DTA");
-                sendUp(p->copy());
-
-                ch->direction() = hdr_cmn::DOWN;
-                flh->prev_prev_hop_ = ch->prev_hop_;
-                ch->prev_hop_ = ipAddr_;
-                ch->next_hop() = UWIP_BROADCAST;
-                ch->size() += sizeof(hdr_uwcpflooding);
-
-
-                map_all_packets::iterator it2 =
-                    my_all_packets_.find(iph->saddr());
-
-                if (it2 != my_all_packets_.end()) {
-                    map_packets_state::iterator it3 =
-                        it2->second.find(ch->uid());
-
-                    if (it3 == it2->second.end()) {
-                        // Известный источник, новый пакет
-                        packet_state new_state;
-                        new_state.is_relayed = false;
-                        new_state.timestamp = Scheduler::instance().clock();
-                        new_state.timer = new UwCPFloodingHandler(this, p->copy());
-                        new_state.prev_prev_hop_ = ch->prev_hop_;
-                        // Обновление покрытия и расчёт TE
-                        auto& local_cp = new_state.coverage_map;
-
-                        double current_time = Scheduler::instance().clock();
-
-                        te_ = 0.0;
-                        for (const auto& pair : link_quality_neighbors) {
-                        	uint8_t curr_k = pair.first;
-                        	double Luk = pair.second;
-
-                        	if (curr_k == v) {
-                        		local_cp[curr_k] = 1.0;
-                        		new_state.coverage_timestamps[curr_k] = current_time; // Обновляем время
-                        		continue;
-                        	}
-
-                        	// --- ПРОВЕРКА ВРЕМЕННОГО ОКНА ---
-                        	auto time_it = new_state.coverage_timestamps.find(curr_k);
-                        	if (time_it != new_state.coverage_timestamps.end()) {
-                        		// Если запись вышла за пределы временного окна — обнуляем её
-                        		if (current_time - time_it->second > time_window) {
-                        			local_cp[curr_k] = 0.0;
-                        		}
-                        	}
-
-                        	double cprobK = local_cp[curr_k];
-
-                        	if (cprobK < 0.9) {
-                        		auto it_bvk = neighbors.find(std::make_pair(v, curr_k));
-                        		if (it_bvk != neighbors.end() && !it_bvk->second.empty() && !Bvu.empty()) {
-                        			std::vector<uint16_t> common;
-                        			std::set_intersection(
-										Bvu.begin(), Bvu.end(),
-										it_bvk->second.begin(), it_bvk->second.end(),
-										std::back_inserter(common)
-									);
-                        			double Pvku = static_cast<double>(common.size()) / static_cast<double>(Bvu.size());
-
-                        			cprobK = 1.0 - (1.0 - cprobK) * (1.0 - Pvku);
-                        			local_cp[curr_k] = cprobK;
-                        			new_state.coverage_timestamps[curr_k] = current_time; // Фиксируем время обновления
-                        		}
-                        	}
-
-                        	if (cprobK < 0.9)
-                        		te_ += Luk * (1.0 - cprobK);
-                        }
-                    	std::cout << te_ << std::endl;
-
-                    	// double delay = 50;
-                        double delay = 100 / (1.0 + te_);
-                        new_state.timer->sched(delay);
-
-                        it2->second.insert(std::pair<uint16_t, packet_state>(ch->uid(), new_state));
-
-                        // if (trace_path_)
-                        //     this->writePathInTrace(p, "SCHD_DTA");
-                        Packet::free(p);
-                        return;
-                    }
-
-                    // Пакет уже есть в карте
-                    packet_state &st = it3->second;
-
-                    if (st.is_relayed) {
-                        // if (trace_path_)
-                        //     this->writePathInTrace(p, "FREE_DTA");
-                        Packet::free(p);
-                        return;
-                    }
-
-                    // Пересчет покрытия при дубликате
-                    auto& local_cp = st.coverage_map;
-
-                    double current_time = Scheduler::instance().clock();
-
-                    te_ = 0.0;
-                    for (const auto& pair : link_quality_neighbors) {
-                    	uint8_t curr_k = pair.first;
-                    	double Luk = pair.second;
-
-                    	if (curr_k == v) {
-                    		local_cp[curr_k] = 1.0;
-                    		st.coverage_timestamps[curr_k] = current_time; // Обновляем время
-                    		continue;
-                    	}
-
-                    	// --- ПРОВЕРКА ВРЕМЕННОГО ОКНА ---
-                    	auto time_it = st.coverage_timestamps.find(curr_k);
-                    	if (time_it != st.coverage_timestamps.end()) {
-                    		// Если запись вышла за пределы временного окна — обнуляем её
-                    		if (current_time - time_it->second > time_window) {
-                    			local_cp[curr_k] = 0.0;
-                    		}
-                    	}
-
-                    	double cprobK = local_cp[curr_k];
-
-                    	if (cprobK < 0.9) {
-                    		auto it_bvk = neighbors.find(std::make_pair(v, curr_k));
-                    		if (it_bvk != neighbors.end() && !it_bvk->second.empty() && !Bvu.empty()) {
-                    			std::vector<uint16_t> common;
-                    			std::set_intersection(
-									Bvu.begin(), Bvu.end(),
-									it_bvk->second.begin(), it_bvk->second.end(),
-									std::back_inserter(common)
-								);
-                    			double Pvku = static_cast<double>(common.size()) / static_cast<double>(Bvu.size());
-
-                    			cprobK = 1.0 - (1.0 - cprobK) * (1.0 - Pvku);
-                    			local_cp[curr_k] = cprobK;
-                    			st.coverage_timestamps[curr_k] = current_time; // Фиксируем время обновления
-                    		}
-                    	}
-
-                    	if (cprobK < 0.9)
-                    		te_ += Luk * (1.0 - cprobK);
-                    }
-
-                    // if (trace_path_)
-                    //     this->writePathInTrace(p, "FREE_DTA");
-                    Packet::free(p);
-                    return;
-                }
-
-                // Новый источник (Broadcast)
-                packet_state new_state;
-                new_state.is_relayed = false;
-                new_state.timestamp = Scheduler::instance().clock();
-                new_state.timer = new UwCPFloodingHandler(this, p->copy());
-                new_state.prev_prev_hop_ = ch->prev_hop_;
-                auto& local_cp = new_state.coverage_map;
-
-                double current_time = Scheduler::instance().clock();
-
-                te_ = 0.0;
-                for (const auto& pair : link_quality_neighbors) {
-                	uint8_t curr_k = pair.first;
-                	double Luk = pair.second;
-
-                	if (curr_k == v) {
-                		local_cp[curr_k] = 1.0;
-                		new_state.coverage_timestamps[curr_k] = current_time; // Обновляем время
-                		continue;
-                	}
-
-                	// --- ПРОВЕРКА ВРЕМЕННОГО ОКНА ---
-                	auto time_it = new_state.coverage_timestamps.find(curr_k);
-                	if (time_it != new_state.coverage_timestamps.end()) {
-                		// Если запись вышла за пределы временного окна — обнуляем её
-                		if (current_time - time_it->second > time_window) {
-                			local_cp[curr_k] = 0.0;
-                		}
-                	}
-
-                	double cprobK = local_cp[curr_k];
-
-                	if (cprobK < 0.9) {
-                		auto it_bvk = neighbors.find(std::make_pair(v, curr_k));
-                		if (it_bvk != neighbors.end() && !it_bvk->second.empty() && !Bvu.empty()) {
-                			std::vector<uint16_t> common;
-                			std::set_intersection(
-								Bvu.begin(), Bvu.end(),
-								it_bvk->second.begin(), it_bvk->second.end(),
-								std::back_inserter(common)
-							);
-                			double Pvku = static_cast<double>(common.size()) / static_cast<double>(Bvu.size());
-
-                			cprobK = 1.0 - (1.0 - cprobK) * (1.0 - Pvku);
-                			local_cp[curr_k] = cprobK;
-                			new_state.coverage_timestamps[curr_k] = current_time; // Фиксируем время обновления
-                		}
-                	}
-
-                	if (cprobK < 0.9)
-                		te_ += Luk * (1.0 - cprobK);
-                }
-            	std::cout << "488: " << te_ << std::endl;
-
-            	// double delay = 50;
-                double delay = 100 / (1.0 + te_);
-                new_state.timer->sched(delay);
-
-                map_packets_state new_map;
-                new_map.insert(std::pair<uint16_t, packet_state>(ch->uid(), new_state));
-                my_all_packets_.insert(std::pair<uint8_t, map_packets_state>(iph->saddr(), new_map));
-
-                // if (trace_path_)
-                //     this->writePathInTrace(p, "SCHD_DTA");
-                Packet::free(p);
-                return;
-            }
-
-            // 4. UNICAST ПАКЕТ НЕ ДЛЯ ЭТОГО УЗЛА (ТРАНЗИТ)
-            if (iph->daddr() != ipAddr_) {
-                ch->direction() = hdr_cmn::DOWN;
-                flh->prev_prev_hop_ = ch->prev_hop_;
-                ch->prev_hop_ = ipAddr_;
-                ch->next_hop() = UWIP_BROADCAST;
-
-
-                map_all_packets::iterator it2 =
-                    my_all_packets_.find(iph->saddr());
-                if (it2 != my_all_packets_.end()) {
-                    map_packets_state::iterator it3 =
-                        it2->second.find(ch->uid());
-
-                    if (it3 == it2->second.end()) {
-                        // Известный источник, новый Unicast пакет
-                        packet_state new_state;
-                        new_state.is_relayed = false;
-                        new_state.timestamp = Scheduler::instance().clock();
-                        new_state.timer = new UwCPFloodingHandler(this, p->copy());
-                        new_state.prev_prev_hop_ = ch->prev_hop_;
-                        auto& local_cp = new_state.coverage_map;
-
-                        double current_time = Scheduler::instance().clock();
-
-                        te_ = 0.0;
-                        for (const auto& pair : link_quality_neighbors) {
-                        	uint8_t curr_k = pair.first;
-                        	double Luk = pair.second;
-
-                        	if (curr_k == v) {
-                        		local_cp[curr_k] = 1.0;
-                        		new_state.coverage_timestamps[curr_k] = current_time; // Обновляем время
-                        		continue;
-                        	}
-
-                        	// --- ПРОВЕРКА ВРЕМЕННОГО ОКНА ---
-                        	auto time_it = new_state.coverage_timestamps.find(curr_k);
-                        	if (time_it != new_state.coverage_timestamps.end()) {
-                        		// Если запись вышла за пределы временного окна — обнуляем её
-                        		if (current_time - time_it->second > time_window) {
-                        			local_cp[curr_k] = 0.0;
-                        		}
-                        	}
-
-                        	double cprobK = local_cp[curr_k];
-
-                        	if (cprobK < 0.9) {
-                        		auto it_bvk = neighbors.find(std::make_pair(v, curr_k));
-                        		if (it_bvk != neighbors.end() && !it_bvk->second.empty() && !Bvu.empty()) {
-                        			std::vector<uint16_t> common;
-                        			std::set_intersection(
-										Bvu.begin(), Bvu.end(),
-										it_bvk->second.begin(), it_bvk->second.end(),
-										std::back_inserter(common)
-									);
-                        			double Pvku = static_cast<double>(common.size()) / static_cast<double>(Bvu.size());
-
-                        			cprobK = 1.0 - (1.0 - cprobK) * (1.0 - Pvku);
-                        			local_cp[curr_k] = cprobK;
-                        			new_state.coverage_timestamps[curr_k] = current_time; // Фиксируем время обновления
-                        		}
-                        	}
-
-                        	if (cprobK < 0.9)
-                        		te_ += Luk * (1.0 - cprobK);
-                        }
-                    	std::cout << "571: " << te_ << std::endl;
-
-                    	// double delay = 50;             // 39.02...
-                        double delay = 100 / (1.0 + te_); // 38.037180106228874
-                        new_state.timer->sched(delay);
-
-                        it2->second.insert(std::pair<uint16_t, packet_state>(ch->uid(), new_state));
-
-                        // if (trace_path_)
-                        //     this->writePathInTrace(p, "SCHD_DTA");
-                        Packet::free(p);
-                        return;
-                    }
-
-                    // Уверенно известный Unicast пакет
-                    packet_state &st = it3->second;
-                	if (st.is_relayed) {              // ← ЕСТЬ в broadcast
-                		Packet::free(p);
-                		return;
-                	}
-
-                    auto& local_cp = st.coverage_map;
-
-                    double current_time = Scheduler::instance().clock();
-
-                    te_ = 0.0;
-                    for (const auto& pair : link_quality_neighbors) {
-                    	uint8_t curr_k = pair.first;
-                    	double Luk = pair.second;
-
-                    	if (curr_k == v) {
-                    		local_cp[curr_k] = 1.0;
-                    		st.coverage_timestamps[curr_k] = current_time; // Обновляем время
-                    		continue;
-                    	}
-
-                    	// --- ПРОВЕРКА ВРЕМЕННОГО ОКНА ---
-                    	auto time_it = st.coverage_timestamps.find(curr_k);
-                    	if (time_it != st.coverage_timestamps.end()) {
-                    		// Если запись вышла за пределы временного окна — обнуляем её
-                    		if (current_time - time_it->second > time_window) {
-                    			local_cp[curr_k] = 0.0;
-                    		}
-                    	}
-
-                    	double cprobK = local_cp[curr_k];
-
-                    	if (cprobK < 0.9) {
-                    		auto it_bvk = neighbors.find(std::make_pair(v, curr_k));
-                    		if (it_bvk != neighbors.end() && !it_bvk->second.empty() && !Bvu.empty()) {
-                    			std::vector<uint16_t> common;
-                    			std::set_intersection(
-									Bvu.begin(), Bvu.end(),
-									it_bvk->second.begin(), it_bvk->second.end(),
-									std::back_inserter(common)
-								);
-                    			double Pvku = static_cast<double>(common.size()) / static_cast<double>(Bvu.size());
-
-                    			cprobK = 1.0 - (1.0 - cprobK) * (1.0 - Pvku);
-                    			local_cp[curr_k] = cprobK;
-                    			st.coverage_timestamps[curr_k] = current_time; // Фиксируем время обновления
-                    		}
-                    	}
-
-                    	if (cprobK < 0.9)
-                    		te_ += Luk * (1.0 - cprobK);
-                    }
-
-                    // if (trace_path_)
-                    //     this->writePathInTrace(p, "FREE_DTA");
-                    Packet::free(p);
-                    return;
-                }
-
-                // Новый источник (Unicast)
-                packet_state new_state;
-                new_state.is_relayed = false;
-                new_state.timestamp = Scheduler::instance().clock();
-                new_state.timer = new UwCPFloodingHandler(this, p->copy());
-                new_state.prev_prev_hop_ = ch->prev_hop_;
-                auto& local_cp = new_state.coverage_map;
-
-                double current_time = Scheduler::instance().clock();
-
-                te_ = 0.0;
-                for (const auto& pair : link_quality_neighbors) {
-                	uint8_t curr_k = pair.first;
-                	double Luk = pair.second;
-
-                	if (curr_k == v) {
-                		local_cp[curr_k] = 1.0;
-                		new_state.coverage_timestamps[curr_k] = current_time; // Обновляем время
-                		continue;
-                	}
-
-                	// --- ПРОВЕРКА ВРЕМЕННОГО ОКНА ---
-                	auto time_it = new_state.coverage_timestamps.find(curr_k);
-                	if (time_it != new_state.coverage_timestamps.end()) {
-                		// Если запись вышла за пределы временного окна — обнуляем её
-                		if (current_time - time_it->second > time_window) {
-                			local_cp[curr_k] = 0.0;
-                		}
-                	}
-
-                	double cprobK = local_cp[curr_k];
-
-                	if (cprobK < 0.9) {
-                		auto it_bvk = neighbors.find(std::make_pair(v, curr_k));
-                		if (it_bvk != neighbors.end() && !it_bvk->second.empty() && !Bvu.empty()) {
-                			std::vector<uint16_t> common;
-                			std::set_intersection(
-								Bvu.begin(), Bvu.end(),
-								it_bvk->second.begin(), it_bvk->second.end(),
-								std::back_inserter(common)
-							);
-                			double Pvku = static_cast<double>(common.size()) / static_cast<double>(Bvu.size());
-
-                			cprobK = 1.0 - (1.0 - cprobK) * (1.0 - Pvku);
-                			local_cp[curr_k] = cprobK;
-                			new_state.coverage_timestamps[curr_k] = current_time; // Фиксируем время обновления
-                		}
-                	}
-
-                	if (cprobK < 0.9)
-                		te_ += Luk * (1.0 - cprobK);
-                }
-            	std::cout << "693: " << te_ << std::endl;
-
-                double delay = 100 / (1.0 + te_);
-            	// double delay = 50;
-                new_state.timer->sched(delay);
-
-                map_packets_state new_map;
-                new_map.insert(std::pair<uint16_t, packet_state>(ch->uid(), new_state));
-                my_all_packets_.insert(std::pair<uint8_t, map_packets_state>(iph->saddr(), new_map));
-
-                // if (trace_path_)
-                //     this->writePathInTrace(p, "SCHD_DTA");
-                Packet::free(p);
-                return;
-            }
-
-            std::cerr << "State machine ERROR." << std::endl;
-            // if (trace_path_)
-            //     this->writePathInTrace(p, "FREE_DTA");
-            Packet::free(p);
-            return;
-        }
-
-        // 5. НАПРАВЛЕНИЕ ВНИЗ (ОТПРАВКА С ВЕРХНЕГО УРОВНЯ / DOWN)
-        if (ch->direction() == hdr_cmn::DOWN) {
-            // if (trace_path_)
-            //     this->writePathInTrace(p, "RECV_DTA");
-
-            if (iph->daddr() == 0) {
-                std::cerr << "Destination address equals to 0." << std::endl;
-                // if (trace_path_)
-                //     this->writePathInTrace(p, "FREE_DTA");
-                Packet::free(p);
-                return;
-            }
-
-            if (iph->daddr() == ipAddr_) {
-                // if (trace_path_)
-                //     this->writePathInTrace(p, "SDUP_DTA");
-                sendUp(p);
-                return;
-            }
-
-            // iph->daddr() != ipAddr_ - генерация пакета на отправку
-            flh->prev_prev_hop_ = ch->prev_hop_;
-            ch->prev_hop_ = ipAddr_;
-            ch->next_hop() = UWIP_BROADCAST;
-            ch->size() += sizeof(hdr_uwcpflooding);
-
-            // if (trace_path_)
-            //     this->writePathInTrace(p, "FRWD_DTA");
-            sendDown(p);
-            return;
-        }
-
-        std::cerr << "Direction different from UP or DOWN." << std::endl;
-        // if (trace_path_)
-        //     this->writePathInTrace(p, "FREE_DTA");
-        Packet::free(p);
-        return;
-    }
-
-    // if (trace_path_)
-    //     this->writePathInTrace(p, "FREE_DTA");
-    Packet::free(p);
+	hdr_cmn *ch = HDR_CMN(p);
+	hdr_uwip *iph = HDR_UWIP(p);
+	hdr_uwcpflooding *flh = HDR_UWCPFLOODING(p);
+
+	if (ch->error()) {
+		Packet::free(p);
+		return;
+	}
+
+	if (ch->direction() == hdr_cmn::UP) {
+		const uint8_t v = ch->prev_hop_; // node that transmitted this copy
+		const uint8_t k = flh->prev_prev_hop_; // node from which v received it, 0 if v is the source
+
+		// L(u,v) = (1 - BER)^bits from the SINR of this packet, BER = 1/2 erfc(sqrt(SINR));
+		// the PHY sends the SINR (CLMSG_UWPHY_NEW) before passing the packet up
+		const double bits = static_cast<double>(ch->size()) * 8.0;
+		const double ber = 0.5 * std::erfc(std::sqrt(std::max(0.0, sinr_)));
+		link_quality_[v] = std::exp(bits * std::log1p(-ber)); // in (0, 1]: BER is at most 0.5
+
+		/*
+		 * My record of v: which of the last 64 transmissions of v this node received.
+		 * Bit 0 is transmission rec.last (the newest received), bit i is transmission rec.last - i.
+		 * Example: last = 15, bits = ...0011 (15 and 14 received); a frame with tx_seq_ = 18 arrives:
+		 * diff = 3, bits << 3 = ...0011000, bits |= 1 = ...0011001 (18 yes, 17 no, 16 no, 15 yes, 14 yes), last = 18.
+		 */
+		map_rx_records::iterator it_rec = my_records_.find(v);
+		if (it_rec == my_records_.end()) {
+			// first frame heard from v: v becomes a neighbour, only this transmission is known
+			my_records_[v].last = flh->tx_seq_; // bit 0 refers to this transmission
+			my_records_[v].bits = 1ull;          // ...0001: bit 0 set, this transmission received
+		} else {
+			rx_record &rec = it_rec->second; // reference: the changes go straight into my_records_
+			// how many transmissions newer this frame is than the newest received; computed in int16_t,
+			// so it stays right when the 16-bit numbers wrap around (65535 -> 0 gives 1)
+			const int16_t diff = static_cast<int16_t>(flh->tx_seq_ - rec.last);
+			if (diff > 0) {
+				// a newer transmission (the normal case): shift the record left by diff, so that bit 0 is free
+				// for this transmission and the diff - 1 transmissions in between stay 0 (not received);
+				// a shift by 64 or more is undefined in C++, and would push every bit out anyway: then 0
+				rec.bits = (diff >= 64) ? 0ull : (rec.bits << diff);
+				rec.bits |= 1ull;        // set bit 0: this transmission received
+				rec.last = flh->tx_seq_; // bit 0 now refers to it
+			}
+			// diff <= 0 (a frame not newer than the last one) is ignored: it does not occur here,
+			// a node's frames reach a neighbour in the order they were sent
+		}
+
+		// the record attached by v: which transmissions of rec_node_ v received
+		if (flh->rec_node_ != 0) {
+			rx_record &reported = reported_records_[v][flh->rec_node_];
+			reported.last = flh->rec_last_;
+			reported.bits = flh->rec_map_;
+		}
+
+		if (iph->daddr() == 0) {
+			printOnLog(Logger::LogLevel::ERROR, "UWCPFLOODING",
+					"recv(Packet *)::Destination address not set.");
+			Packet::free(p);
+			return;
+		}
+
+		if (iph->daddr() == ipAddr_) {
+			sendUp(p); // no notification packets in Collective Flooding
+			return;
+		}
+
+		if (iph->saddr() == ipAddr_) {
+			printOnLog(Logger::LogLevel::DEBUG, "UWCPFLOODING",
+					"recv(Packet *)::I am the source: free.");
+			Packet::free(p);
+			return;
+		}
+
+		// a broadcast is also for me: deliver a copy to my upper layers
+		if (iph->daddr() == UWIP_BROADCAST) {
+			ch->size() -= hdr_uwcpflooding::bytes_;
+			sendUp(p->copy());
+			ch->size() += hdr_uwcpflooding::bytes_;
+		}
+
+		// ---- flooding: decide whether to relay the packet (for another node or broadcast) ----
+		map_packet_states &src_states = packet_states_[iph->saddr()];
+		map_packet_states::iterator it_pkt = src_states.find(ch->uid());
+		const bool first = (it_pkt == src_states.end());
+		packet_state &state = first ? src_states[ch->uid()] : it_pkt->second;
+
+		if (!first && state.timer == nullptr) {
+			// already relayed, or decided not to relay: nothing left to decide, the duplicate is discarded
+			Packet::free(p);
+			return;
+		}
+
+		// ---- CP_u(.) of this packet and TE(u) ----
+		std::map<uint8_t, double> &cp = state.coverage;
+		cp[v] = 1.0; // v has the packet
+		cp[iph->saddr()] = 1.0; // so does the source
+		if (k != 0)
+			cp[k] = 1.0; // and k, from which v received it
+
+		const rx_record &mine = my_records_[v];
+		double te = 0.0;
+		bool uncovered = false; // true if U(u) is not empty
+		for (std::map<uint8_t, double>::const_iterator it_nb = link_quality_.begin();
+				it_nb != link_quality_.end(); ++it_nb) {
+			const uint8_t j = it_nb->first;
+			double &cp_j = cp[j];
+			// Zhu et al., Formulas (1) and (2): CP_u(j) = 1 - (1 - CP_u(j)) * (1 - P_v(j|u)),
+			// P_v(j|u) = sum_i (B_vj(i) & B_vu(i)) / sum_i B_vu(i) from my record of v and j's report on v
+			if (j != v && cp_j < 1.0) {
+				std::map<uint8_t, map_rx_records>::const_iterator it_j = reported_records_.find(j);
+				if (it_j != reported_records_.end()) {
+					map_rx_records::const_iterator it_rep = it_j->second.find(v);
+					if (it_rep != it_j->second.end()) {
+						const rx_record &rep = it_rep->second;
+						// the window is the one of j's report, its 32 bits: transmissions rep.last, ..., rep.last - 31;
+						// my record keeps 64 transmissions, so it covers the window even if j's report is older
+						const int lag = static_cast<int16_t>(static_cast<uint16_t>(mine.last - rep.last));
+						int den = 0;
+						int num = 0;
+						for (int i = 0; i < 32; ++i) {
+							const int idx = lag + i; // bit of transmission rep.last - i in my record
+							const int bu = (idx >= 0 && idx < 64) ? static_cast<int>((mine.bits >> idx) & 1ull) : 0;
+							const int bj = static_cast<int>((rep.bits >> i) & 1ull);
+							den += bu;
+							num += bu & bj;
+						}
+						if (num > 0) // P_v(j|u) > 0
+							cp_j = 1.0 - (1.0 - cp_j) * (1.0 - static_cast<double>(num) / den);
+					}
+				}
+			}
+			if (cp_j < alpha_) {
+				te += it_nb->second * (1.0 - cp_j); // L(u,j) * (1 - CP_u(j))
+				uncovered = true;
+			}
+		}
+
+		if (first && !uncovered && (link_quality_.size() >= min_known_)) {
+			// no timer is created: the next copies are discarded
+			printOnLog(Logger::LogLevel::DEBUG, "UWCPFLOODING",
+					"recv(Packet *)::First copy of packet " + std::to_string(ch->uid()) +
+					" from " + std::to_string(iph->saddr()) + ": all neighbours covered, no relay.");
+		} else if (first) {
+			// copy that will be sent when the timer fires
+			Packet *relay = p->copy();
+			hdr_cmn *rch = HDR_CMN(relay);
+			rch->direction() = hdr_cmn::DOWN;
+			rch->prev_hop_ = ipAddr_;
+			rch->next_hop() = UWIP_BROADCAST;
+			HDR_UWCPFLOODING(relay)->prev_prev_hop_ = v;
+
+			const double delay = backoff_ / (1.0 + te);
+			state.timer = new UwCPFloodingHandler(this, relay);
+			state.timer->sched(delay);
+			printOnLog(Logger::LogLevel::DEBUG, "UWCPFLOODING",
+					"recv(Packet *)::First copy of packet " + std::to_string(ch->uid()) +
+					" from " + std::to_string(iph->saddr()) + ": TE " + std::to_string(te) +
+					", relay scheduled in " + std::to_string(delay) + " s.");
+		} else if (!uncovered) {
+			state.timer->force_cancel();
+			Packet::free(state.timer->pkt()); // cancel first, then free the stored copy
+			delete state.timer;
+			state.timer = nullptr;
+			printOnLog(Logger::LogLevel::DEBUG, "UWCPFLOODING",
+					"recv(Packet *)::Duplicate of packet " + std::to_string(ch->uid()) +
+					" from " + std::to_string(iph->saddr()) + ": all neighbours covered, relay cancelled.");
+		} else {
+			state.timer->resched(backoff_ / (1.0 + te)); // the timer restarts from now
+		}
+
+		Packet::free(p);
+		return;
+	}
+
+	if (ch->direction() == hdr_cmn::DOWN) {
+		if (iph->daddr() == 0) {
+			printOnLog(Logger::LogLevel::ERROR, "UWCPFLOODING",
+					"recv(Packet *)::Destination address equals to 0.");
+			Packet::free(p);
+			return;
+		}
+
+		if (iph->daddr() == ipAddr_) {
+			sendUp(p);
+			return;
+		}
+
+		// new packet from the application
+		ch->prev_hop_ = ipAddr_;
+		ch->next_hop() = UWIP_BROADCAST;
+		flh->prev_prev_hop_ = 0;
+
+		// my transmission number and the record of the neighbour whose turn it is;
+		// if nobody has been heard yet there is no record: rec_node_ stays 0 (Packet::alloc() zeroes the headers)
+		flh->tx_seq_ = ++tx_count_;
+		if (!my_records_.empty()) {
+			if (next_report_ == my_records_.end())
+				next_report_ = my_records_.begin(); // std::map does not wrap around: back to the first neighbour
+			flh->rec_node_ = next_report_->first;
+			flh->rec_last_ = next_report_->second.last;
+			// the 32 newest transmissions (low bits): the record has room for 32 bits only
+			flh->rec_map_ = static_cast<uint32_t>(next_report_->second.bits & 0xFFFFFFFFull);
+			++next_report_;
+		}
+		ch->size() += hdr_uwcpflooding::bytes_;
+		sendDown(p);
+		return;
+	}
+
+	printOnLog(Logger::LogLevel::ERROR, "UWCPFLOODING",
+			"recv(Packet *)::Direction different from UP or DOWN.");
+	Packet::free(p);
 } /* UwCPFlooding::recv */
-
-string
-UwCPFlooding::printIP(const nsaddr_t &ip_)
-{
-    stringstream out;
-    out << ((ip_ & 0xff000000) >> 24);
-    out << ".";
-    out << ((ip_ & 0x00ff0000) >> 16);
-    out << ".";
-    out << ((ip_ & 0x0000ff00) >> 8);
-    out << ".";
-    out << ((ip_ & 0x000000ff));
-    return out.str();
-} /* UwCPFlooding::printIP */

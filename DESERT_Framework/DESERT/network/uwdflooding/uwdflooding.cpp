@@ -26,9 +26,16 @@
 // OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
 // ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
-
+// UwDflooding - DFlood+ (Rules 1-8).
+//   Rule 1  : a packet from the application is sent down at once with hop = 1
+//   Rule 2  : first copy of somebody else's packet -> relay after uniform(t_min_, t_max_)
+//   Rule 3  : a duplicate with a LOWER hop counter updates the hop counter of the packet to relay
+//   Rule 4-6: a duplicate with a HIGHER hop counter, received within t_dupl_ of the first copy, is counted (nd);
+//             if nd > n_dupl_ - r (r uniform in (0,1)) the relay is discarded
+//   Rule 7  : the destination broadcasts ONE "Receive Notification" per packet
+//   Rule 8  : a node receiving the notification discards its pending relay of that packet
+//
 #include "uwdflooding.h"
-
 #include "uwdflooding-hdr.h"
 
 #define uniform(a, b)  ((RNG::defaultrng()->uniform_double() * ((b) - (a)) + (a)))
@@ -91,13 +98,7 @@ UwdfloodingHandler::expire(Event *e)
 Packet*
 UwdfloodingHandler::pkt() const
 {
-	return pkt_;
-}
-
-void
-UwdfloodingHandler::setPacket(Packet *p)
-{
-	pkt_ = p;
+    return pkt_;
 }
 
 UwDflooding::UwDflooding()
@@ -106,7 +107,7 @@ UwDflooding::UwDflooding()
     , t_max_(0)
     , t_min_(0)
     , n_dupl_(0)
-	, t_dupl_(0)
+    , t_dupl_(0)
 { // Binding to TCL variables.
     bind("t_max_", &t_max_);
     bind("t_min_", &t_min_);
@@ -118,71 +119,49 @@ UwDflooding::~UwDflooding()
 {
 } /* UwDflooding::~UwDflooding */
 
-int
-UwDflooding::recvSyncClMsg(ClMessage *m)
-{
-    return Module::recvSyncClMsg(m);
-} /* UwDflooding::recvSyncClMsg */
-
-int
-UwDflooding::recvAsyncClMsg(ClMessage *m)
-{
-    return Module::recvAsyncClMsg(m);
-} /* UwDflooding::recvAsyncClMsg */
-
 void
 UwDflooding::doForward(Packet *p)
 {
     hdr_uwdflooding *fh = HDR_UWDFLOODING(p);
     hdr_uwip *iph = HDR_UWIP(p);
     hdr_cmn *ch = HDR_CMN(p);
-    uint8_t saddr = iph->saddr();
-    uint16_t uid = ch->uid();
 
-    map_all_packets::iterator it = my_all_packets_.find(saddr);
-    if (it != my_all_packets_.end()) {
-        map_packets_state::iterator it2 = it->second.find(uid);
-        if (it2 != it->second.end()) {
-            packet_state &st = it2->second;
-            fh->hop() = st.hop + 1;
-            st.is_relayed = true;
-        	st.timer->setPacket(nullptr);
-        	delete st.timer;
-        	st.timer = nullptr;
-        }
-    }
+    // the state exists: it was created at the first copy, when the timer was set
+    packet_state &state = packet_states_[iph->saddr()][ch->uid()];
+    fh->hop() = state.hop + 1;
+    state.timer = nullptr;   // relayed; the handler is still inside expire(): do not delete it here
 
-    sendDown(p);
     packets_forwarded_++;
-	printOnLog(Logger::LogLevel::DEBUG,
-			"UWDFLOODING",
-			"doForward()::Packet relayed " + std::to_string(ch->uid()) + ")");
-}
+    printOnLog(Logger::LogLevel::DEBUG, "UWDFLOODING",
+            "doForward(Packet *)::Relay timer expired: packet " + std::to_string(ch->uid()) +
+            " from " + std::to_string(iph->saddr()) + " sent down with hop " + std::to_string(fh->hop()) + ".");
+    sendDown(p);
+} /* UwDflooding::doForward */
 
 int
 UwDflooding::command(int argc, const char *const *argv)
 {
-	Tcl &tcl = Tcl::instance();
+    Tcl &tcl = Tcl::instance();
 
-	if (argc == 2) {
-		if (strcasecmp(argv[1], "getpacketsforwarded") == 0) {
-			tcl.resultf("%lu", packets_forwarded_);
-			return TCL_OK;
-		} else if (strcasecmp(argv[1], "getfloodingheadersize") == 0) {
-			tcl.resultf("%d", sizeof(hdr_uwdflooding));
-			return TCL_OK;
-		}
-	} else if (argc == 3) {
-		if (strcasecmp(argv[1], "addr") == 0) {
-			ipAddr_ = static_cast<uint8_t>(atoi(argv[2]));
-			if (ipAddr_ == 0) {
-				fprintf(stderr, "0 is not a valid IP address");
-				return TCL_ERROR;
-			}
-			return TCL_OK;
-		}
-	}
-	return Module::command(argc, argv);
+    if (argc == 2) {
+        if (strcasecmp(argv[1], "getpacketsforwarded") == 0) {
+            tcl.resultf("%lu", packets_forwarded_);
+            return TCL_OK;
+        } else if (strcasecmp(argv[1], "getfloodingheadersize") == 0) {
+            tcl.resultf("%d", sizeof(hdr_uwdflooding));
+            return TCL_OK;
+        }
+    } else if (argc == 3) {
+        if (strcasecmp(argv[1], "addr") == 0) {
+            ipAddr_ = static_cast<uint8_t>(atoi(argv[2]));
+            if (ipAddr_ == 0) {
+                std::cerr << "0 is not a valid IP address" << std::endl;
+                return TCL_ERROR;
+            }
+            return TCL_OK;
+        }
+    }
+    return Module::command(argc, argv);
 } /* UwDflooding::command */
 
 void
@@ -192,68 +171,48 @@ UwDflooding::recv(Packet *p)
     hdr_uwip *iph = HDR_UWIP(p);
     hdr_uwdflooding *flh = HDR_UWDFLOODING(p);
 
-    if (!ch->error()) {
+    if (ch->error()) {
+        Packet::free(p);
+        return;
+    }
 
-        if (ch->direction() == hdr_cmn::UP) {
-        	/*
-        	 * When a node receives a “Receive Notification” it will
-        	 * discard any forwarding of that packet.
-        	 */
-        	// Cancel by timer (Notification received)
-        	if (ch->ptype() == PT_UWDFLOODING_NOTIFICATION) {
-        		printOnLog(Logger::LogLevel::DEBUG,
-					"UWDFLOODING",
-					"recv():: Notification packet received for UID: " +
-						std::to_string(ch->uid()) + " from src: " +
-						printIP(iph->saddr()));
-
-        		map_all_packets::iterator it2 = my_all_packets_.find(iph->saddr());
-        		if (it2 != my_all_packets_.end()) {
-        			map_packets_state::iterator it3 = it2->second.find(ch->uid());
-        			if (it3 != it2->second.end()) {
-        				if (it3->second.timer != nullptr) {
-        					it3->second.timer->force_cancel();
-        					Packet::free(it3->second.timer->pkt());
-        					delete it3->second.timer;
-        					it3->second.timer = nullptr;
-        				}
-        				printOnLog(Logger::LogLevel::DEBUG,
-							"UWDFLOODING",
-							"recv():: Forwarding timer cancelled for UID: " +
-								std::to_string(ch->uid()));
-        			}
-        		}
-        		Packet::free(p);
-        		return;
-        	}
-
-        	// Destination address not set -> drop
-            if (iph->daddr() == 0) {
-                printOnLog(Logger::LogLevel::DEBUG,
-                    "UWDFLOODING",
-                    "recv():: Destination address is 0. Dropping packet.");
-                Packet::free(p);
-                return;
+    if (ch->direction() == hdr_cmn::UP) {
+        // ---- Rule 8: "Receive Notification" - discard my pending relay of that packet ----
+        if (ch->ptype() == PT_UWDFLOODING_NOTIFICATION) {
+            map_source_states::iterator it_src = packet_states_.find(iph->saddr());
+            if (it_src != packet_states_.end()) {
+                map_packet_states::iterator it_pkt = it_src->second.find(ch->uid());
+                if (it_pkt != it_src->second.end() && it_pkt->second.timer != nullptr) {
+                    it_pkt->second.timer->force_cancel();
+                    Packet::free(it_pkt->second.timer->pkt());    // cancel first, then free the stored copy
+                    delete it_pkt->second.timer;
+                    it_pkt->second.timer = nullptr;
+                    printOnLog(Logger::LogLevel::DEBUG, "UWDFLOODING",
+                            "recv(Packet *)::Notification received: relay of packet " + std::to_string(ch->uid()) +
+                            " from " + std::to_string(iph->saddr()) + " cancelled.");
+                }
             }
+            Packet::free(p);
+            return;
+        }
 
-        	/*
-        	* The end destination will immediately (with absolute precedence)
-        	* broadcast (single hop) a “Receive Notification”
-        	* message containing the original packet
-        	*/
-        	// Packet destined to this node
-            if (iph->daddr() == ipAddr_) {
-                printOnLog(Logger::LogLevel::DEBUG,
-                    "UWDFLOODING",
-                    "recv():: Packet UID: " + std::to_string(ch->uid()) +
-                        " reached final destination node " + std::to_string(ipAddr_));
+        if (iph->daddr() == 0) {
+            printOnLog(Logger::LogLevel::ERROR, "UWDFLOODING",
+                    "recv(Packet *)::Destination address not set.");
+            Packet::free(p);
+            return;
+        }
 
-                // Send notification message
-                Packet *notif = Packet::alloc();
+        // ---- Rule 7: packet for me - ONE notification and ONE delivery per packet ----
+        if (iph->daddr() == ipAddr_) {
+            packet_state &state = packet_states_[iph->saddr()][ch->uid()];
+            if (!state.notified) {
+                state.notified = true;
+
+                Packet *notif = Packet::alloc(); // all the headers are zeroed
 
                 hdr_cmn *ch_ = HDR_CMN(notif);
                 ch_->ptype() = PT_UWDFLOODING_NOTIFICATION;
-                ch_->size() = 0;
                 ch_->uid() = ch->uid();
                 ch_->direction() = hdr_cmn::DOWN;
                 ch_->prev_hop_ = ipAddr_;
@@ -263,412 +222,134 @@ UwDflooding::recv(Packet *p)
                 iph_->saddr() = iph->saddr();
                 iph_->daddr() = UWIP_BROADCAST;
 
-                printOnLog(Logger::LogLevel::DEBUG,
-                    "UWDFLOODING",
-                    "recv():: Sending notification message down for UID: " +
-                        std::to_string(ch->uid()));
+                printOnLog(Logger::LogLevel::DEBUG, "UWDFLOODING",
+                        "recv(Packet *)::I am the destination of packet " + std::to_string(ch->uid()) +
+                        " from " + std::to_string(iph->saddr()) + ": notification sent.");
                 sendDown(notif);
-
-                sendUp(p);
-                return;
+                sendUp(p); // first copy: deliver
+            } else {
+                Packet::free(p); // duplicate: already delivered
             }
+            return;
+        }
 
-            // Packet from this node (loopback) - discard
-            if (iph->saddr() == ipAddr_) {
-                printOnLog(Logger::LogLevel::DEBUG,
-                    "UWDFLOODING",
-                    "recv():: Loopback packet detected from self. Dropping.");
-                Packet::free(p);
-                return;
-            }
-
-            // Broadcast packet
-            if (iph->daddr() == UWIP_BROADCAST) {
-                printOnLog(Logger::LogLevel::DEBUG,
-                    "UWDFLOODING",
-                    "recv():: Processing broadcast packet UID: " +
-                        std::to_string(ch->uid()) + " from src: " +
-                        printIP(iph->saddr()));
-
-            	// sendUp always: the destination is in broadcast.
-            	ch->size() -= sizeof(hdr_uwdflooding);
-            	sendUp(p->copy());
-
-                // SendDown setup
-                ch->direction() = hdr_cmn::DOWN;
-                ch->prev_hop_ = ipAddr_;
-                ch->next_hop() = UWIP_BROADCAST;
-                ch->size() += sizeof(hdr_uwdflooding);
-
-                map_all_packets::iterator it2 = my_all_packets_.find(iph->saddr());
-
-                if (it2 != my_all_packets_.end()) {
-                    map_packets_state::iterator it3 = it2->second.find(ch->uid());
-
-                	/*
-                	 * First time a given packet from and to other nodes
-                	 * is encountered, schedule for forwarding after a delay
-                	 * drawn uniformly from [Tmin , Tmax ].
-                	 */
-                    if (it3 == it2->second.end()) {
-                        packet_state new_state;
-                        new_state.hop = flh->hop();
-                        new_state.nd = 0;
-                        new_state.is_relayed = false;
-                        new_state.timestamp = Scheduler::instance().clock();
-                        new_state.timer = new UwdfloodingHandler(this, p->copy());
-
-                        double delay = uniform(t_min_, t_max_);
-                        new_state.timer->sched(delay);
-
-                        it2->second.insert(std::pair<uint16_t, packet_state>(ch->uid(), new_state));
-
-                        printOnLog(Logger::LogLevel::DEBUG,
-                            "UWDFLOODING",
-                            "recv():: Scheduled broadcast forwarding for UID: " +
-                                std::to_string(ch->uid()) + " with delay: " +
-                                std::to_string(delay));
-
-                        Packet::free(p);
-                        return;
-                    }
-
-                	/*
-                	 * Additional packets with the same identifier will be
-                	 * treated as duplicates.
-                	 */
-                    // Packet already in map
-                    packet_state &st = it3->second;
-					/*
-                	 * Duplicates received after relaying has been performed
-                	 * will be discarded.
-					 */
-                    if (st.is_relayed) {
-                    	/*
-                    	 * Duplicates received with a higher hop counter will be
-                    	 * counted, nd being the number of duplicates received
-                    	 * (not including the original packet or duplicates with
-                    	 * the same or a lower hop counter).
-                    	 */
-                    	if (flh->hop() > st.hop)
-                    		st.nd++;
-
-                        printOnLog(Logger::LogLevel::DEBUG,
-                            "UWDFLOODING",
-                            "recv():: Packet UID: " + std::to_string(ch->uid()) +
-                                " already relayed. Dropping duplicate.");
-                        Packet::free(p);
-                        return;
-                    }
-
-                	/*
-                	 * Each time a duplicate with a higher hop counter
-                	 * is received, the node will draw a random number
-                	 * r ∈ (0, 1]. If the number of duplicates received
-                	 * nd > NDupl −r, the forwarding is discarded.
-                	 * NDupl is a predefined maximum number of duplicates,
-                	 * which may be non-integer. This means that if
-                	 * nd = floor(NDupl ), the forwarding is discarded with
-                	 * probability equal to the fractional part of NDupl .
-                	 */
-                    if (flh->hop() > st.hop) {
-                        st.nd++;
-                        double r = uniform(0, 1);
-                        if (st.nd > n_dupl_ - r) {
-                            if (st.timer != nullptr) {
-                                st.timer->force_cancel();
-                                Packet::free(st.timer->pkt());
-                                delete st.timer;
-                                st.timer = nullptr;
-                            }
-                            printOnLog(Logger::LogLevel::DEBUG,
-                                "UWDFLOODING",
-                                "recv():: Duplicate threshold reached for UID: " +
-                                    std::to_string(ch->uid()) + ". Cancelling timer.");
-                            Packet::free(p);
-                            return;
-                        }
-                        Packet::free(p);
-                        return;
-					}
-
-                	/*
-                	 * When a duplicate is received with a lower hop counter
-                	 * (having travelled fewer hops) the hop counter of the
-                	 * packet to be forwarded will be updated with the new value.
-                	 */
-                    if (flh->hop() < st.hop) {
-                    	st.hop = flh->hop();
-                    	printOnLog(Logger::LogLevel::DEBUG,
-							"UWDFLOODING",
-							"recv():: Hop count updated to " +
-								std::to_string(st.hop) + " for UID: " +
-								std::to_string(ch->uid()));
-                    	Packet::free(p);
-                    	return;
-                    }
-
-                	// flh.hop == st.hop NOT SET BY RULES -> DROP
-                    Packet::free(p);
-                    return;
-                }
-
-            	/*
-				 * First time a given packet from and to other nodes
-				 * is encountered, schedule for forwarding after a delay
-				 * drawn uniformly from [Tmin , Tmax ].
-				 */
-                // New source
-                packet_state new_state;
-                new_state.hop = flh->hop();
-                new_state.nd = 0;
-                new_state.is_relayed = false;
-                new_state.timestamp = Scheduler::instance().clock();
-                new_state.timer = new UwdfloodingHandler(this, p->copy());
-
-                double delay = uniform(t_min_, t_max_);
-                new_state.timer->sched(delay);
-
-                map_packets_state new_map;
-                new_map.insert(std::pair<uint16_t, packet_state>(ch->uid(), new_state));
-                my_all_packets_.insert(std::pair<uint8_t, map_packets_state>(iph->saddr(), new_map));
-
-                printOnLog(Logger::LogLevel::DEBUG,
-                    "UWDFLOODING",
-                    "recv():: New source " + printIP(iph->saddr()) +
-                        " registered. Scheduled UID: " + std::to_string(ch->uid()));
-
-                Packet::free(p);
-                return;
-            }
-
-        	// Unicast packet not for this node - forward
-            if (iph->daddr() != ipAddr_) {
-                printOnLog(Logger::LogLevel::DEBUG,
-                    "UWDFLOODING",
-                    "recv():: Processing unicast packet UID: " +
-                        std::to_string(ch->uid()) + " from src: " +
-                        printIP(iph->saddr()) + "to dst: " +
-                        printIP(iph->daddr()));
-
-                // SendDown setup
-                ch->direction() = hdr_cmn::DOWN;
-                ch->prev_hop_ = ipAddr_;
-                ch->next_hop() = UWIP_BROADCAST;
-
-                map_all_packets::iterator it2 = my_all_packets_.find(iph->saddr());
-
-                if (it2 != my_all_packets_.end()) {
-                    map_packets_state::iterator it3 = it2->second.find(ch->uid());
-
-                	/*
-                	 * First time a given packet from and to other nodes
-                	 * is encountered, schedule for forwarding after a delay
-                	 * drawn uniformly from [Tmin , Tmax ].
-                	 */
-                    if (it3 == it2->second.end()) {
-                        packet_state new_state;
-                        new_state.hop = flh->hop();
-                        new_state.nd = 0;
-                        new_state.is_relayed = false;
-                        new_state.timestamp = Scheduler::instance().clock();
-                        new_state.timer = new UwdfloodingHandler(this, p->copy());
-
-                        double delay = uniform(t_min_, t_max_);
-                        new_state.timer->sched(delay);
-
-                        it2->second.insert(std::pair<uint16_t, packet_state>(ch->uid(), new_state));
-
-                        printOnLog(Logger::LogLevel::DEBUG,
-                            "UWDFLOODING",
-                            "recv():: Scheduled broadcast forwarding for UID: " +
-                                std::to_string(ch->uid()) + " with delay: " +
-                                std::to_string(delay));
-
-                        Packet::free(p);
-                        return;
-                    }
-
-                	/*
-                	 * Additional packets with the same identifier will be
-                	 * treated as duplicates.
-                	 */
-                    // Packet already in map
-                    packet_state &st = it3->second;
-					/*
-                	 * Duplicates received after relaying has been performed
-                	 * will be discarded.
-					 */
-                    if (st.is_relayed) {
-                    	/*
-                    	 * Duplicates received with a higher hop counter will be
-                    	 * counted, nd being the number of duplicates received
-                    	 * (not including the original packet or duplicates with
-                    	 * the same or a lower hop counter).
-                    	 */
-                    	if (flh->hop() > st.hop)
-                    		st.nd++;
-
-                        printOnLog(Logger::LogLevel::DEBUG,
-                            "UWDFLOODING",
-                            "recv():: Packet UID: " + std::to_string(ch->uid()) +
-                                " already relayed. Dropping duplicate.");
-                        Packet::free(p);
-                        return;
-                    }
-
-                	/*
-                	 * Each time a duplicate with a higher hop counter
-                	 * is received, the node will draw a random number
-                	 * r ∈ (0, 1]. If the number of duplicates received
-                	 * nd > NDupl −r, the forwarding is discarded.
-                	 * NDupl is a predefined maximum number of duplicates,
-                	 * which may be non-integer. This means that if
-                	 * nd = floor(NDupl ), the forwarding is discarded with
-                	 * probability equal to the fractional part of NDupl .
-                	 */
-                    if (flh->hop() > st.hop) {
-                        st.nd++;
-                        double r = uniform(0, 1);
-                        if (st.nd > n_dupl_ - r) {
-                            if (st.timer != nullptr) {
-                                st.timer->force_cancel();
-                                Packet::free(st.timer->pkt());
-                                delete st.timer;
-                                st.timer = nullptr;
-                            }
-                            printOnLog(Logger::LogLevel::DEBUG,
-                                "UWDFLOODING",
-                                "recv():: Duplicate threshold reached for UID: " +
-                                    std::to_string(ch->uid()) + ". Cancelling timer.");
-                            Packet::free(p);
-                            return;
-                        }
-                        Packet::free(p);
-                        return;
-					}
-
-                	/*
-                	 * When a duplicate is received with a lower hop counter
-                	 * (having travelled fewer hops) the hop counter of the
-                	 * packet to be forwarded will be updated with the new value.
-                	 */
-                    if (flh->hop() < st.hop) {
-                    	st.hop = flh->hop();
-                    	printOnLog(Logger::LogLevel::DEBUG,
-							"UWDFLOODING",
-							"recv():: Hop count updated to " +
-								std::to_string(st.hop) + " for UID: " +
-								std::to_string(ch->uid()));
-                    	Packet::free(p);
-                    	return;
-                    }
-
-                	// flh.hop == st.hop NOT SET BY RULES -> DROP
-                    Packet::free(p);
-                    return;
-                }
-
-            	/*
-				 * First time a given packet from and to other nodes
-				 * is encountered, schedule for forwarding after a delay
-				 * drawn uniformly from [Tmin , Tmax ].
-				 */
-                // New source
-                packet_state new_state;
-                new_state.hop = flh->hop();
-                new_state.nd = 0;
-                new_state.is_relayed = false;
-                new_state.timestamp = Scheduler::instance().clock();
-                new_state.timer = new UwdfloodingHandler(this, p->copy());
-
-                double delay = uniform(t_min_, t_max_);
-                new_state.timer->sched(delay);
-
-                map_packets_state new_map;
-                new_map.insert(std::pair<uint16_t, packet_state>(ch->uid(), new_state));
-                my_all_packets_.insert(std::pair<uint8_t, map_packets_state>(iph->saddr(), new_map));
-
-                printOnLog(Logger::LogLevel::DEBUG,
-                    "UWDFLOODING",
-                    "recv():: New source " + printIP(iph->saddr()) +
-                        " registered. Scheduled UID: " + std::to_string(ch->uid()));
-
-                Packet::free(p);
-                return;
-            }
-
-
-            printOnLog(Logger::LogLevel::DEBUG,
-                "UWDFLOODING",
-                "recv()::UP - Unexpected state reached for UID: " +
-                    std::to_string(ch->uid()));
+        if (iph->saddr() == ipAddr_) {
+            printOnLog(Logger::LogLevel::DEBUG, "UWDFLOODING",
+                    "recv(Packet *)::I am the source: free.");
             Packet::free(p);
             return;
         }
 
-        if (ch->direction() == hdr_cmn::DOWN) {
-
-            if (iph->daddr() == 0) {
-                printOnLog(Logger::LogLevel::DEBUG,
-                    "UWDFLOODING",
-                    "recv():: ERROR - Destination is 0 on DOWN packet.");
-                Packet::free(p);
-                return;
-            }
-
-            if (iph->daddr() == ipAddr_) {
-                printOnLog(Logger::LogLevel::DEBUG,
-                    "UWDFLOODING",
-                    "recv():: DOWN packet reached destination " + std::to_string(ipAddr_));
-                sendUp(p);
-                return;
-            }
-
-        	/*
-        	 * When a new packet is received from the application
-        	 * layer, send down to MAC layer immediately with hop
-        	 * counter set to 1.
-        	 */
-            // Forward packet down
-            ch->prev_hop_ = ipAddr_;
-            ch->next_hop() = UWIP_BROADCAST;
+        // a broadcast is also for me: deliver a copy to my upper layers
+        if (iph->daddr() == UWIP_BROADCAST) {
+            ch->size() -= sizeof(hdr_uwdflooding);
+            sendUp(p->copy());
             ch->size() += sizeof(hdr_uwdflooding);
-            flh->hop() = 1;
-
-            printOnLog(Logger::LogLevel::DEBUG,
-                "UWDFLOODING",
-                "recv():: Forwarding DOWN packet UID: " + std::to_string(ch->uid()));
-
-            sendDown(p);
-            return;
         }
 
-        printOnLog(Logger::LogLevel::DEBUG,
-            "UWDFLOODING",
-            "recv():: ERROR - Unknown direction for UID: " + std::to_string(ch->uid()));
+        // ---- flooding: decide whether to relay the packet (for another node or broadcast) ----
+        map_packet_states &src_states = packet_states_[iph->saddr()];
+        map_packet_states::iterator it_pkt = src_states.find(ch->uid());
+        const bool first = (it_pkt == src_states.end());
+        packet_state &state = first ? src_states[ch->uid()] : it_pkt->second;
+
+        if (first) {
+            /*
+             * Rule 2: first time a given packet from and to other nodes is encountered,
+             * schedule for forwarding after a delay drawn uniformly from [Tmin, Tmax].
+             */
+            state.hop = flh->hop();
+            state.timestamp = Scheduler::instance().clock();
+
+            // copy that will be sent when the timer fires (hop is set in doForward)
+            Packet *relay = p->copy();
+            hdr_cmn *rch = HDR_CMN(relay);
+            rch->direction() = hdr_cmn::DOWN;
+            rch->prev_hop_ = ipAddr_;
+            rch->next_hop() = UWIP_BROADCAST;
+
+            const double delay = uniform(t_min_, t_max_);
+            state.timer = new UwdfloodingHandler(this, relay);
+            state.timer->sched(delay);
+
+            printOnLog(Logger::LogLevel::DEBUG, "UWDFLOODING",
+                    "recv(Packet *)::First copy of packet " + std::to_string(ch->uid()) +
+                    " from " + std::to_string(iph->saddr()) + ": relay scheduled in " +
+                    std::to_string(delay) + " s.");
+        }
+        else if (state.timer == nullptr) {
+            // already relayed or the relay cancelled: nothing left to decide, the duplicate is discarded
+            printOnLog(Logger::LogLevel::DEBUG, "UWDFLOODING",
+                    "recv(Packet *)::Packet " + std::to_string(ch->uid()) +
+                    " from " + std::to_string(iph->saddr()) + " already relayed or cancelled: free.");
+        }
+        else if (flh->hop() < state.hop) {
+            /*
+             * Rule 3: a duplicate with a lower hop counter (having travelled fewer hops)
+             * updates the hop counter of the packet to be forwarded.
+             */
+            state.hop = flh->hop();
+
+            printOnLog(Logger::LogLevel::DEBUG, "UWDFLOODING",
+                    "recv(Packet *)::Duplicate of packet " + std::to_string(ch->uid()) +
+                    " from " + std::to_string(iph->saddr()) + " with lower hop: hop set to " +
+                    std::to_string(state.hop) + ".");
+        }
+        else if (flh->hop() > state.hop &&
+                Scheduler::instance().clock() - state.timestamp <= t_dupl_) {
+            /*
+             * Rules 4-6: a duplicate with a higher hop counter received within t_dupl_ is counted.
+             * If nd > NDupl - r (r in (0,1)) the forwarding is discarded. NDupl may be non-integer:
+             * for nd = floor(NDupl) the forwarding is discarded with probability = fractional part.
+             */
+            state.nd++;
+            if (state.nd > n_dupl_ - uniform(0.0, 1.0)) { // the timer is pending: checked above
+                state.timer->force_cancel();
+                Packet::free(state.timer->pkt());     // cancel first, then free the stored copy
+                delete state.timer;
+                state.timer = nullptr;
+
+                printOnLog(Logger::LogLevel::DEBUG, "UWDFLOODING",
+                        "recv(Packet *)::Duplicate threshold reached for packet " + std::to_string(ch->uid()) +
+                        " from " + std::to_string(iph->saddr()) + ": relay cancelled.");
+            }
+        }
+        // else: same hop counter (or a late higher one) - not covered by the rules -> free
+
         Packet::free(p);
         return;
     }
 
-    // Error flag set - drop packet
-    printOnLog(Logger::LogLevel::DEBUG,
-        "UWDFLOODING",
-        "recv():: Packet received with ERROR flag. Dropping UID: " +
-            std::to_string(ch->uid()));
-    Packet::free(p);
-}/* UwDflooding::recv */
+    if (ch->direction() == hdr_cmn::DOWN) {
+        if (iph->daddr() == 0) {
+            printOnLog(Logger::LogLevel::ERROR, "UWDFLOODING",
+                    "recv(Packet *)::Destination address equals to 0.");
+            Packet::free(p);
+            return;
+        }
 
-string
-UwDflooding::printIP(const nsaddr_t &ip_)
-{
-	stringstream out;
-	out << ((ip_ & 0xff000000) >> 24);
-	out << ".";
-	out << ((ip_ & 0x00ff0000) >> 16);
-	out << ".";
-	out << ((ip_ & 0x0000ff00) >> 8);
-	out << ".";
-	out << ((ip_ & 0x000000ff));
-	return out.str();
-} /* UwDflooding::printIP */
+        if (iph->daddr() == ipAddr_) {
+            sendUp(p);
+            return;
+        }
+
+        /*
+         * Rule 1: when a new packet is received from the application layer,
+         * send down to MAC layer immediately with hop counter set to 1.
+         */
+        ch->prev_hop_ = ipAddr_;
+        ch->next_hop() = UWIP_BROADCAST;
+        ch->size() += sizeof(hdr_uwdflooding);
+        flh->hop() = 1;
+
+        printOnLog(Logger::LogLevel::DEBUG, "UWDFLOODING",
+                "recv(Packet *)::New packet " + std::to_string(ch->uid()) +
+                " from the application: sent down with hop 1.");
+        sendDown(p);
+        return;
+    }
+
+    printOnLog(Logger::LogLevel::ERROR, "UWDFLOODING",
+            "recv(Packet *)::Direction different from UP or DOWN.");
+    Packet::free(p);
+} /* UwDflooding::recv */

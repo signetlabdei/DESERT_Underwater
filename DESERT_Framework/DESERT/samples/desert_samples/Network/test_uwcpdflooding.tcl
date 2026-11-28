@@ -44,6 +44,14 @@ load libuwcpdflooding.so
 #############################
 # NS-Miracle initialization #
 #############################
+set opt(llhdr) [expr {([info exists ::env(LLHDR)] && $::env(LLHDR) == 0) ? 0 : 1}]
+# FIX: PacketHeader/LL (the ns link-layer header) is not registered in this ns build, so its offset stays 0 and
+# it overwrites the FIRST bytes of the first allocated header (the flooding header: TTL / hop / prev_prev_hop).
+# Registering it gives it its own space. Must be done before "new Simulator". env LLHDR=0 switches the fix off.
+if {![info exists ::env(LLHDR)] || $::env(LLHDR) != 0} {
+    PacketHeaderManager set tab_(PacketHeader/LL) 1
+}
+
 set ns [new Simulator]
 $ns use-Miracle
 
@@ -55,7 +63,7 @@ set opt(start_clock) [clock seconds]
 # --- Parameters imported from DESERT TDMA configuration ---
 set opt(nn)                 8 ;# Total Number of Mesh Nodes
 set opt(starttime)          1
-set opt(stoptime)           1000
+set opt(stoptime)           [expr {[info exists ::env(STOPTIME)] ? $::env(STOPTIME) : 1000}]
 set opt(txduration)         [expr {$opt(stoptime) - $opt(starttime)}]
 set opt(seedcbr)            1
 
@@ -64,25 +72,31 @@ set opt(freq)               25000.0
 set opt(bw)                 5000.0
 set opt(bitrate)            2400.0   ;# TDMA Standard Bitrate
 
-set opt(txpower)            180.0    ;# TDMA Standard Transmit Power (dB re uPa)
+set opt(txpower)            [expr {[info exists ::env(TXPOWER)] ? $::env(TXPOWER) : 180.0}]   ;# Transmit power, dB re uPa; env TXPOWER overrides
+set opt(acq_thr)             [expr {[info exists ::env(ACQ_THR)] ? $::env(ACQ_THR) : 10.0}]   ;# PHY acquisition threshold, dB; env ACQ_THR overrides
 set opt(per_tgt)            0.01
 set opt(rx_snr_penalty_db)  0.0
 set opt(tx_margin_db)       10.0
 
+if {$argc > 0} { set opt(seedcbr) [lindex $argv 0] }   ;# ns test.tcl <seed>
+set opt(loglevel) [expr {[info exists ::env(LOGLEVEL)] ? $::env(LOGLEVEL) : 3}]   ;# env LOGLEVEL (0 = quiet)
+set opt(maclog)   [expr {[info exists ::env(COUNTTX)] ? 3 : $opt(loglevel)}]   ;# env COUNTTX=1: MAC logs stateTxData() so the runner can count frames on air
+set opt(iprlog)   [expr {[info exists ::env(IPRLOG)] ? $::env(IPRLOG) : $opt(loglevel)}]   ;# env IPRLOG: log level of the flooding module only
 set rng [new RNG]
 $rng seed $opt(seedcbr)
+$rng default            ;# module delays use RNG::defaultrng(): without this every run is identical
 
 set opt(pktsize)    64      ;# TDMA standard packet size (bytes)
-set opt(cbr_period) 20      ;# TDMA standard CBR interval (s)
+set opt(cbr_period) [expr {[info exists ::env(CBR_PERIOD)] ? $::env(CBR_PERIOD) : 20}]   ;# CBR interval (s), env CBR_PERIOD
 
-# --- Flooding-specific protocol tuning ---
+# --- Dynamic Flooding-specific protocol tuning ---
 set opt(ttl)        6
 set opt(cache_time) 600
 
 if {$opt(trace_files)} {
-    set opt(tracefilename) "./test_uwdflooding.tr"
+    set opt(tracefilename) "./test_uwcpdflooding.tr"
     set opt(tracefile) [open $opt(tracefilename) w]
-    set opt(cltracefilename) "./test_uwdflooding.cltr"
+    set opt(cltracefilename) "./test_uwcpdflooding.cltr"
     set opt(cltracefile) [open $opt(cltracefilename) w]
 } else {
     set opt(tracefilename) "/dev/null"
@@ -105,25 +119,26 @@ Module/UW/CBR set period_              $opt(cbr_period)
 Module/UW/CBR set PoissonTraffic_      0
 Module/UW/CBR set drop_out_of_order_   0
 
-# UW/CPDFLOODING
-
-Module/UW/CPDFLOODING set t_max_                 65
-Module/UW/CPDFLOODING set t_min_                 5
-Module/UW/CPDFLOODING set t_dupl_                20
-Module/UW/CPDFLOODING set n_dupl_                2.5
+# CP+DFlood (UW/CPDFLOODING) Parameters
+Module/UW/CPDFLOODING set t_max_   [expr {[info exists ::env(T_MAX)] ? $::env(T_MAX) : 65}]   ;# env T_MAX overrides (s)
+Module/UW/CPDFLOODING set t_min_   [expr {[info exists ::env(T_MIN)] ? $::env(T_MIN) : 5}]   ;# env T_MIN overrides (s)
+Module/UW/CPDFLOODING set t_dupl_  [expr {[info exists ::env(T_DUPL)] ? $::env(T_DUPL) : 20}]   ;# env T_DUPL overrides (s)
+Module/UW/CPDFLOODING set n_dupl_  [expr {[info exists ::env(N_DUPL)] ? $::env(N_DUPL) : 2.5}]   ;# env N_DUPL
+Module/UW/CPDFLOODING set alpha_   [expr {[info exists ::env(ALPHA)] ? $::env(ALPHA) : 0.1}]   ;# env ALPHA
+Module/UW/CPDFLOODING set min_known_ [expr {[info exists ::env(MIN_KNOWN)] ? $::env(MIN_KNOWN) : 3}]   ;# do not apply the empty-U(u) rule until this many neighbours are known (cold start)
 
 Module/UW/CSMA_ALOHA set buffer_pkts_    100
 Module/UW/CSMA_ALOHA set max_tx_tries_   3
 
 Module/UW/PHYSICAL set debug_                    0
 Module/UW/PHYSICAL set BitRate_                  $opt(bitrate)
-Module/UW/PHYSICAL set AcquisitionThreshold_dB_  10.0
+Module/UW/PHYSICAL set AcquisitionThreshold_dB_  $opt(acq_thr)
 Module/UW/PHYSICAL set RxSnrPenalty_dB_          $opt(rx_snr_penalty_db)
-Module/UW/PHYSICAL set TxSPLMargin_dB_           $opt(tx_margin_db)
+Module/UW/PHYSICAL set TxSPLMargin_dB_            $opt(tx_margin_db)
 Module/UW/PHYSICAL set MaxTxSPL_dB_              $opt(txpower)
 Module/UW/PHYSICAL set MinTxSPL_dB_              10
-Module/UW/PHYSICAL set MaxTxRange_               40000
-Module/UW/PHYSICAL set PER_target_               $opt(per_tgt)
+Module/UW/PHYSICAL set MaxTxRange_                40000
+Module/UW/PHYSICAL set PER_target_                $opt(per_tgt)
 Module/UW/PHYSICAL set CentralFreqOptimization_  0
 Module/UW/PHYSICAL set BandwidthOptimization_    0
 Module/UW/PHYSICAL set SPLOptimization_          1
@@ -165,8 +180,7 @@ proc createNode { id } {
     $node($id) addModule 2 $mac($id)   0 "MAC"
     $node($id) addModule 1 $phy($id)   0 "PHY"
 
-    # Once the log level is set you can enable/disable log messages
-    # on specific modules using enableLog/disableLog commands
+    # Configure logging
     $udp($id)  enableLog
     $ipr($id)  enableLog
     $ipif($id) enableLog
@@ -174,13 +188,13 @@ proc createNode { id } {
     $mac($id)  enableLog
     $phy($id)  enableLog
 
+    $udp($id)  setLogLevel $opt(loglevel)
+    $ipr($id)  setLogLevel $opt(iprlog)
+    $ipif($id) setLogLevel $opt(loglevel)
+    $mll($id)  setLogLevel $opt(loglevel)
+    $mac($id)  setLogLevel $opt(maclog)
+    $phy($id)  setLogLevel $opt(loglevel)
 
-    $udp($id)  setLogLevel 3
-    $ipr($id)  setLogLevel 3
-    $ipif($id) setLogLevel 3
-    $mll($id)  setLogLevel 3
-    $mac($id)  setLogLevel 3
-    $phy($id)  setLogLevel 3
 
     # Connect L7 -> L6
     for {set target 0} {$target < $opt(nn)} {incr target} {
@@ -274,18 +288,25 @@ for {set id 0} {$id < $opt(nn)} {incr id} {
     $position($id) setZ_ -100
 }
 
+# Setup positions
+# for {set id 0} {$id < $opt(nn)} {incr id} {
+#     $position($id) setX_ [expr 1000*$id]
+#     $position($id) setY_ 0
+#     $position($id) setZ_ -100
+# }
+
 #####################
 # Start/Stop Timers #
 #####################
+set opt(start_spread) [expr {[info exists ::env(START_SPREAD)] ? $::env(START_SPREAD) : 0}]   ;# env START_SPREAD=s: CBR flows start at starttime + s*rand() (0 = all at once)
+expr {srand($opt(seedcbr))}   ;# the start offsets depend on the seed argument only
 for {set id 0} {$id < $opt(nn)} {incr id} {
     for {set target 0} {$target < $opt(nn)} {incr target} {
         if {$id != $target} {
-            $ns at $opt(starttime) "$cbr($id,$target) start"
+            $ns at [expr {$opt(starttime) + $opt(start_spread) * rand()}] "$cbr($id,$target) start"
             $ns at $opt(stoptime)  "$cbr($id,$target) stop"
         }
     }
-    $ns at $opt(starttime) "$mac($id) start"
-    $ns at $opt(stoptime)  "$mac($id) stop"
 }
 
 ###################
@@ -300,17 +321,18 @@ proc get-app-per { tx_app rx_app } {
 }
 
 proc finish {} {
-    global ns opt cbr
+    global ns opt cbr ipr
 
     puts "---------------------------------------------------------------------"
-    puts "All-to-All Flooding Simulation (TDMA Base Parameters)"
+    puts "All-to-All CP+DFlood Simulation (TDMA Base Parameters)"
     puts "Number of Nodes     : $opt(nn)"
     puts "Active Flows        : [expr {$opt(nn) * ($opt(nn) - 1)}]"
     puts "Packet Size         : $opt(pktsize) bytes"
     puts "CBR Period          : $opt(cbr_period) s"
     puts "Bitrate             : $opt(bitrate) bps"
     puts "Tx Power            : $opt(txpower) dB"
-    puts "Simulation Duration : $opt(txduration) s"
+    puts "Acquisition thresh. : $opt(acq_thr) dB"
+    puts "Simulation Duration : $opt(txduration) s (+ drain $opt(drain) s)"
     puts "---------------------------------------------------------------------"
 
     set total_throughput  0.0
@@ -325,19 +347,24 @@ proc finish {} {
                 set stream_sent [$cbr($src,$dst) getsentpkts]
                 set stream_rcv  [$cbr($dst,$src) getrecvpkts]
                 set stream_per  [get-app-per $cbr($src,$dst) $cbr($dst,$src)]
+                puts "FLOW $src $dst $stream_sent $stream_rcv"
 
                 if {$opt(verbose)} {
                     puts "Node $src -> Node $dst | Thr: $stream_thr bps | PER: $stream_per | Sent: $stream_sent | Recv: $stream_rcv"
                 }
 
                 set total_throughput [expr {$total_throughput + $stream_thr}]
-                set total_sent_pkts  [expr {$total_sent_pkts + $stream_sent}]
-                set total_rcv_pkts   [expr {$total_rcv_pkts + $stream_rcv}]
+                set total_sent_pkts   [expr {$total_sent_pkts + $stream_sent}]
+                set total_rcv_pkts    [expr {$total_rcv_pkts + $stream_rcv}]
                 incr stream_count
             }
         }
     }
 
+    set total_fwd 0
+    for {set id 0} {$id < $opt(nn)} {incr id} {
+        set total_fwd [expr {$total_fwd + [$ipr($id) getpacketsforwarded]}]
+    }
     puts "---------------------------------------------------------------------"
     puts "Aggregate Network Performance Metrics:"
     puts "Mean Stream Throughput   : [expr {$total_throughput / $stream_count}] bps"
@@ -345,9 +372,15 @@ proc finish {} {
     puts "Total Received Packets   : $total_rcv_pkts"
     if {$total_sent_pkts > 0} {
         puts "Network Packet Delivery Ratio : [format %.2f [expr {($total_rcv_pkts / $total_sent_pkts) * 100}]] %"
+        puts "Delivered to destination (each original packet counted once, by any path): [expr {int($total_rcv_pkts)}] of [expr {int($total_sent_pkts)}]"
+    }
+    puts "Relays (packets forwarded by IPR, sum over nodes) : $total_fwd"
+    if {$total_sent_pkts > 0} {
+        puts "Relays per sent packet                            : [format %.2f [expr {double($total_fwd) / $total_sent_pkts}]]"
     }
     puts "---------------------------------------------------------------------"
 
+    puts "RESULT sent=[expr {int($total_sent_pkts)}] recv=[expr {int($total_rcv_pkts)}] relays=$total_fwd txpower=$opt(txpower) acq=$opt(acq_thr) llhdr=$opt(llhdr)"
     $ns flush-trace
     if {$opt(trace_files)} {
         close $opt(tracefile)
@@ -357,5 +390,7 @@ proc finish {} {
 ###################
 # Start Simulation
 ###################
-$ns at [expr {$opt(stoptime) + 250.0}] "finish; $ns halt"
+# time after the last CBR packet during which the network may still deliver (env DRAIN, default 250 s)
+set opt(drain) [expr {[info exists ::env(DRAIN)] ? $::env(DRAIN) : 250.0}]
+$ns at [expr {$opt(stoptime) + $opt(drain)}] "finish; $ns halt"
 $ns run

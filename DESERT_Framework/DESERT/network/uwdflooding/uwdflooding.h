@@ -1,10 +1,34 @@
 //
-// Created by mike on 8/3/26.
+// Copyright (c) 2017 Regents of the SIGNET lab, University of Padova.
+// All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+// 3. Neither the name of the University of Padova (SIGNET lab) nor the
+//    names of its contributors may be used to endorse or promote products
+//    derived from this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
+// TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS;
+// OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+// WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR
+// OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
+// ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 
 #ifndef UWDFLOODING_H
 #define UWDFLOODING_H
-
 
 #include "uwdflooding-hdr.h"
 
@@ -18,21 +42,15 @@
 #include <module.h>
 #include <tclcl.h>
 
-#include <cmath>
-#include <ctime>
-#include <fstream>
-#include <iostream>
-#include <limits>
-#include <list>
 #include <map>
 #include <rng.h>
-#include <sstream>
+#include <stdint.h>
 #include <string>
-#include <vector>
 
 class UwdfloodingHandler;
+
 /**
- * UwFlooding class is used to represent the routing layer of a node.
+ * UwDflooding class (DFlood+) represents the routing layer of a node.
  */
 class UwDflooding : public Module
 {
@@ -40,140 +58,102 @@ class UwDflooding : public Module
 public:
 	friend class UwdfloodingHandler;
 
-    /**
-     * Constructor of UwFlooding class.
-     */
-    UwDflooding();
+	/**
+	 * Constructor of UwDflooding class.
+	 */
+	UwDflooding();
 
-    /**
-     * Destructor of UwFlooding class.
-     */
-    virtual ~UwDflooding();
+	/**
+	 * Destructor of UwDflooding class.
+	 */
+	virtual ~UwDflooding();
 
 protected:
-    /*****************************
-     |     Internal Functions    |
-     *****************************/
-    /**
-     * TCL command interpreter. It implements the following OTcl methods:
-     *
-     * @param argc Number of arguments in <i>argv</i>.
-     * @param argv Array of strings which are the command parameters (Note that
-     * <i>argv[0]</i> is the name of the object).
-     * @return TCL_OK or TCL_ERROR whether the command has been dispatched
-     * successfully or not.
-     *
-     */
-    virtual int command(int, const char *const *);
+	/**
+	 * TCL command interpreter.
+	 *
+	 * @param argc Number of arguments in <i>argv</i>.
+	 * @param argv Array of strings which are the command parameters (Note that
+	 * <i>argv[0]</i> is the name of the object).
+	 * @return TCL_OK or TCL_ERROR whether the command has been dispatched
+	 * successfully or not.
+	 */
+	virtual int command(int, const char *const *);
 
-    /**
-     * Performs the reception of packets from upper and lower layers.
-     *
-     * @param Packet* Pointer to the packet will be received.
-     */
-    virtual void recv(Packet *);
+	/**
+	 * Performs the reception of packets from upper and lower layers.
+	 *
+	 * @param Packet* Pointer to the packet will be received.
+	 */
+	virtual void recv(Packet *);
 
-    /**
-     * Cross-Layer messages synchronous interpreter.
-     *
-     * @param ClMessage* an instance of ClMessage that represent the message
-     * received
-     * @return <i>0</i> if successful.
-     */
-    virtual int recvSyncClMsg(ClMessage *);
-
-    /**
-     * Cross-Layer messages asynchronous interpreter. Used to retrieve the IP
-     * of the current node from the IP module.
-     *
-     * @param ClMessage* an instance of ClMessage that represent the message
-     * received and used for the answer.
-     * @return <i>0</i> if successful.
-     */
-    virtual int recvAsyncClMsg(ClMessage *);
-
-    /**
-     * Returns a nsaddr_t address from an IP written as a string in the form
-     * "x.x.x.x".
-     *
-     * @param char* IP in string form
-     * @return nsaddr_t that contains the IP converted from the input string
-     */
-    static nsaddr_t str2addr(const char *);
-
-    /**
-     * Return a string with an IP in the classic form "x.x.x.x" converting an
-     * ns2 nsaddr_t address.
-     *
-     * @param nsaddr_t& ns2 address
-     * @return String that contains a printable IP in the classic form "x.x.x.x"
-     */
-    static std::string printIP(const nsaddr_t &);
-
-    /**
-     * Forward a packet after timer expiration.
-     *
-     * @param p Packet to forward.
-     */
-    void doForward(Packet *p);
+	/**
+	 * Forward a packet after timer expiration.
+	 *
+	 * @param p Packet to forward.
+	 */
+	void doForward(Packet *p);
 
 private:
-    // Variables
+	/**
+	 * State of one packet on this node. A packet is identified by the pair
+	 * (source address, uid).
+	 */
+	struct packet_state {
+		uint8_t hop = 0; /**< Smallest hop counter received. */
+		double nd = 0; /**< Number of duplicates received with a higher hop
+						  counter. */
+		double timestamp = 0.0; /**< Time of the first copy: duplicates are
+								   counted within t_dupl_ from it. */
+		bool notified = false; /**< True if this node is the destination and
+								  has already sent the notification and
+								  delivered the packet to the upper
+								  layers; later copies are discarded. */
+		UwdfloodingHandler *timer = nullptr; /**< Relay timer; after the first
+												copy nullptr means the
+												packet is already relayed or
+												the relay cancelled. */
+	};
 
-    uint8_t ipAddr_;
-    long packets_forwarded_; /**< Number of packets forwarded by this module. */
+	typedef std::map<uint16_t, packet_state>
+			map_packet_states; /**< Typedef for the states of the packets of
+								  one source (uid, packet_state). */
+	typedef std::map<uint8_t, map_packet_states>
+			map_source_states; /**< Typedef for the states of the packets of
+								  all sources (saddr, map_packet_states). */
 
-    std::ostringstream osstream_; /**< Used to convert to string. */
-	
-    double t_max_; /**< Maximum random delay for optimized forwarding. */
-    double t_min_; /**< Minimum random delay for optimized forwarding. */
-    double n_dupl_; /**< Number of duplicates threshold. */
-	double t_dupl_; /**< Time window for duplicates */
+	uint8_t ipAddr_; /**< IP address of this node. */
+	long packets_forwarded_; /**< Number of packets relayed by this node. */
+	double t_max_; /**< Maximum delay before a relay [s]. */
+	double t_min_; /**< Minimum delay before a relay [s]. */
+	double n_dupl_; /**< Threshold on the number of duplicates, may be
+					   non-integer. */
+	double t_dupl_; /**< Time after the first copy within which duplicates
+					   are counted [s]. */
+	map_source_states packet_states_; /**< States of all the packets received
+										 by this node. */
 
-    typedef struct {
-        uint8_t hop;
-        double nd;
-    	double timestamp;
-        bool is_relayed;
-        UwdfloodingHandler* timer;
-    } packet_state;
-
-    typedef std::map<uint16_t, packet_state> map_packets_state;
-    typedef std::map<uint8_t, map_packets_state>
-        map_all_packets; /**< Typedef for a map of the packet
-                              (saddr, map_packets_state). */
-
-    map_all_packets my_all_packets_; /**< Map of all packets (forwarded + pending). */
-
-
-    /**
-     * Copy constructor declared as private. It is not possible to create a new
-     * UwDflooding object passing to its constructor another UwDflooding object.
-     *
-     * @param UwDflooding& UwDflooding object.
-     */
-    UwDflooding(const UwDflooding &);
-
-    /**
-     * Assignment operator declared as private.
-     */
-    UwDflooding &operator=(const UwDflooding &);
+	/**
+	 * Not copyable: packet_states_ holds raw pointers to the timers and to
+	 * the stored packets, a copy would free them twice.
+	 */
+	UwDflooding(const UwDflooding &) = delete;
+	UwDflooding &operator=(const UwDflooding &) = delete;
 };
 
 class UwdfloodingHandler : public TimerHandler
 {
 public:
-    UwdfloodingHandler(UwDflooding* m, Packet *p);
-    virtual ~UwdfloodingHandler();
-	Packet* pkt() const;
-	void setPacket(Packet *p);
+	UwdfloodingHandler(UwDflooding *m, Packet *p);
+	virtual ~UwdfloodingHandler();
+	Packet *pkt() const;
 
 protected:
-    void expire(Event *e);
+	void expire(Event *e);
 
 private:
-    UwDflooding *module_;
-    Packet *pkt_;
+	UwDflooding *module_;
+	Packet *pkt_;
 };
 
 #endif // UWDFLOODING_H
