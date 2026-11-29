@@ -31,6 +31,7 @@
 
 PacketHeaderManager set tab_(PacketHeader/DFLOODING) 1
 
+Module/UW/DFLOODING set debug_ 0     ;# bound by the ns base class
 Module/UW/DFLOODING set t_min_    5     ;# minimum delay before a relay (s)
 Module/UW/DFLOODING set t_max_    65    ;# maximum delay before a relay (s)
 Module/UW/DFLOODING set n_dupl_   2.5   ;# threshold on the number of duplicates (may be non-integer)

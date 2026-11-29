@@ -1,30 +1,7 @@
 //
 // Copyright (c) 2017 Regents of the SIGNET lab, University of Padova.
 // All rights reserved.
-//
-// Redistribution and use in source and binary forms, with or without
-// modification, are permitted provided that the following conditions
-// are met:
-// 1. Redistributions of source code must retain the above copyright
-//    notice, this list of conditions and the following disclaimer.
-// 2. Redistributions in binary form must reproduce the above copyright
-//    notice, this list of conditions and the following disclaimer in the
-//    documentation and/or other materials provided with the distribution.
-// 3. Neither the name of the University of Padova (SIGNET lab) nor the
-//    names of its contributors may be used to endorse or promote products
-//    derived from this software without specific prior written permission.
-//
-// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
-// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
-// TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
-// PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR
-// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
-// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
-// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS;
-// OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
-// WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR
-// OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
-// ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+// (license text as in the original files)
 //
 // UwCPDflooding - DFlood+ (uwdflooding.cpp) combined with Collective Flooding
 // (Zhu et al., NSDI'10, uwcpflooding.cpp).
@@ -38,9 +15,8 @@
 //   - From Collective Flooding: CP_u(k) per packet, TE(u), the cancel rule
 //     "U(u) is empty", L(u,v) from the SINR, P_v(k|u) from the reception
 //     records carried by the data frames instead of hello messages.
-//   - First copy: if U(u) is empty and at least min_known_ neighbours are
-//     known, the packet is not relayed; otherwise the relay waits
-//     base / (1 + TE).
+//   - First copy: the relay is always scheduled, it waits base / (1 + TE)
+//     (no "U(u) empty at the first copy" rule, unlike CP-Flood).
 //   - Duplicate: first the DFlood+ rules, then, if the relay is still
 //     pending, U(u) empty -> cancel, otherwise the timer is moved to
 //     first copy time + base / (1 + TE), never earlier than now.
@@ -122,7 +98,6 @@ UwCPDflooding::UwCPDflooding()
 	, n_dupl_(2.5)
 	, t_dupl_(20.0)
 	, alpha_(0.1)
-	, min_known_(3)
 	, tx_count_(0)
 	, sinr_(0.0)
 	, next_report_(my_records_.end())
@@ -132,7 +107,6 @@ UwCPDflooding::UwCPDflooding()
 	bind("n_dupl_", &n_dupl_);
 	bind("t_dupl_", &t_dupl_);
 	bind("alpha_", &alpha_);
-	bind("min_known_", &min_known_);
 } /* UwCPDflooding::UwCPDflooding */
 
 UwCPDflooding::~UwCPDflooding()
@@ -227,9 +201,10 @@ UwCPDflooding::recv(Packet *p)
 
 		// ---- notification from the destination: discard my pending relay of that packet ----
 		if (ch->ptype() == PT_UWCPDFLOODING_NOTIFICATION) {
-			// the SINR of a notification says nothing about L(u,v) for data frames: not used,
-			// but v is a neighbour (L = 0.5 if it is a new one)
+			// the SINR of a notification (a 2-byte frame) says nothing about L(u,v) for data frames:
+			// not used, but v is a neighbour (L = 0.5 if it is a new one)
 			link_quality_.insert(std::make_pair(v, 0.5)); // no effect if v is already known
+
 			map_source_states::iterator it_src = packet_states_.find(iph->saddr());
 			if (it_src != packet_states_.end()) {
 				map_packet_states::iterator it_pkt = it_src->second.find(ch->uid());
@@ -394,14 +369,7 @@ UwCPDflooding::recv(Packet *p)
 			}
 		}
 
-		if (first && !uncovered &&
-				static_cast<int>(link_quality_.size()) >= min_known_) {
-			// Zhu et al., Protocol 1: every known neighbour is already covered, no relay;
-			// no timer is created: the next copies are discarded
-			printOnLog(Logger::LogLevel::DEBUG, "UWCPDFLOODING",
-					"recv(Packet *)::First copy of packet " + std::to_string(ch->uid()) +
-					" from " + std::to_string(iph->saddr()) + ": all neighbours covered, no relay.");
-		} else if (first) {
+		if (first) {
 			// DFlood+: first copy, remember hop and time, draw the base delay
 			state.hop = flh->hop();
 			state.timestamp = Scheduler::instance().clock();

@@ -31,6 +31,7 @@
 
 PacketHeaderManager set tab_(PacketHeader/CPFLOODING) 1
 
+Module/UW/CPFLOODING set debug_ 0     ;# bound by the ns base class
 Module/UW/CPFLOODING set backoff_     100   ;# T_b: the relay waits backoff_ / (1 + TE) (s)
 Module/UW/CPFLOODING set alpha_       0.8   ;# neighbour k is covered if CP_u(k) >= alpha_
 Module/UW/CPFLOODING set min_known_   3     ;# m: a first copy is not relayed (all covered) only if >= m neighbours are known

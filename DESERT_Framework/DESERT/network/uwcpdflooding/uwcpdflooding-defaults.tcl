@@ -31,9 +31,9 @@
 
 PacketHeaderManager set tab_(PacketHeader/CPDFLOODING) 1
 
+Module/UW/CPDFLOODING set debug_ 0     ;# bound by the ns base class
 Module/UW/CPDFLOODING set t_min_      5     ;# minimum base delay before a relay (s)
 Module/UW/CPDFLOODING set t_max_      65    ;# maximum base delay before a relay (s)
 Module/UW/CPDFLOODING set n_dupl_     2.5   ;# threshold on the number of duplicates (may be non-integer)
 Module/UW/CPDFLOODING set t_dupl_     20    ;# duplicates are counted within t_dupl_ after the first copy (s)
 Module/UW/CPDFLOODING set alpha_      0.1   ;# neighbour k is covered if CP_u(k) >= alpha_
-Module/UW/CPDFLOODING set min_known_  3     ;# m: a first copy is not relayed (all covered) only if >= m neighbours are known

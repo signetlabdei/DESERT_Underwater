@@ -87,7 +87,7 @@ set rng [new RNG]
 $rng seed $opt(seedcbr)
 $rng default            ;# module delays use RNG::defaultrng(): without this every run is identical
 
-set opt(pktsize)    64      ;# TDMA standard packet size (bytes)
+set opt(pktsize) [expr {[info exists ::env(PKTSIZE)] ? $::env(PKTSIZE) : 64}]      ;# TDMA standard packet size (bytes)
 set opt(cbr_period) [expr {[info exists ::env(CBR_PERIOD)] ? $::env(CBR_PERIOD) : 20}]   ;# CBR interval (s), env CBR_PERIOD
 
 # --- Flooding-specific protocol tuning ---
@@ -224,6 +224,7 @@ proc createNode { id } {
     set tmp_ [expr {$id + 1}]
     $ipif($id) addr $tmp_
     $ipr($id)  addr $tmp_
+    $mac($id) setNoAckMode
     if {$opt(ipr_trace)} { $ipr($id) trace "ipr_trace_$id.txt" }
 
     # Positioning setup
@@ -344,6 +345,7 @@ proc finish {} {
     set total_sent_pkts   0.0
     set total_rcv_pkts    0.0
     set stream_count      0
+    set ftt_sum 0.0
 
     for {set src 0} {$src < $opt(nn)} {incr src} {
         for {set dst 0} {$dst < $opt(nn)} {incr dst} {
@@ -351,6 +353,7 @@ proc finish {} {
                 set stream_thr  [$cbr($dst,$src) getthr]
                 set stream_sent [$cbr($src,$dst) getsentpkts]
                 set stream_rcv  [$cbr($dst,$src) getrecvpkts]
+                set ftt_sum [expr {$ftt_sum + [$cbr($dst,$src) getftt] * $stream_rcv}]
                 set stream_per  [get-app-per $cbr($src,$dst) $cbr($dst,$src)]
                 puts "FLOW $src $dst $stream_sent $stream_rcv"
 
@@ -415,7 +418,7 @@ proc finish {} {
     }
     puts "---------------------------------------------------------------------"
 
-    puts "RESULT sent=[expr {int($total_sent_pkts)}] recv=[expr {int($total_rcv_pkts)}] relays=$total_fwd covered=$total_cov txpower=$opt(txpower) acq=$opt(acq_thr) llhdr=$opt(llhdr) ttlcheck=$opt(ttl_check)"
+    puts "RESULT sent=[expr {int($total_sent_pkts)}] recv=[expr {int($total_rcv_pkts)}] relays=$total_fwd covered=$total_cov txpower=$opt(txpower) acq=$opt(acq_thr) llhdr=$opt(llhdr) ttlcheck=$opt(ttl_check) delay=[expr {$total_rcv_pkts > 0 ? $ftt_sum / $total_rcv_pkts : 0}]"
     $ns flush-trace
     if {$opt(trace_files)} {
         close $opt(tracefile)
