@@ -53,7 +53,6 @@
 
 #include <openssl/evp.h>
 #include <openssl/kdf.h>
-#include <openssl/rsa.h>
 #include <openssl/pem.h>
 #include <openssl/bio.h>
 
@@ -213,15 +212,6 @@ protected:
 	 * @return True if generation succeded, false otherwise.
 	 */
 	bool randomBytes(uint8_t *data, size_t size);
-	
-	/**
-	 * Fill a variable with cryptographically secure random bytes
-	 *
-	 * @param uint8_t rsa_premaster[48] Decrypted RSA premaster.
-	 * @param uint8_t* psk The Pre-Shared Key.
-	 * @param size_t psk_len The Pre-Shared Key length.
-	 */
-	void buildRsaPskPremaster(const uint8_t rsa_premaster[48], const uint8_t* psk, size_t psk_len);
 
 	/**
 	 * Sends a periodic generic message
@@ -292,6 +282,8 @@ protected:
 	
 	/**
 	 * Derives the premaster secret from the public-private key combination
+	 *
+	 * @return True if derivation succeded, false otherwise.
 	 */
 	bool deriveStaticEcdhPremaster();
 
