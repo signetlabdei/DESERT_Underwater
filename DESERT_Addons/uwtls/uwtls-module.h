@@ -316,10 +316,11 @@ protected:
 		out[7] = v & 0xFF;
 	}
 
+private:
 	HandshakeState state; /**< Current progression of the TLS handshake */
 	
-	std::queue<Packet *> waitingQueue;                  /**< Queue with the packets waiting to be sent during the handshake */
-	std::optional<Packet *> bufferedChangeCipherSpec;   /**< Variable containing an eventual out of order CCS */
+	std::queue<Packet *> waiting_queue;                  /**< Queue with the packets waiting to be sent during the handshake */
+	std::optional<Packet *> buffered_change_cipher_spec; /**< Variable containing an eventual out of order CCS */
 	
 	// Asymmetric material
 	uint8_t client_random[32]; /**< Client-generated random bytes sequence for TLS */

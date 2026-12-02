@@ -219,12 +219,12 @@ UwTls::recv(Packet *p, int idSrc)
 			} else {
 				// The transmitting node is sending a packet but TLS is not yet estabilished
 				// Enqueue the packet until the handshake is completed
-				waitingQueue.push(p);
+				waiting_queue.push(p);
 			}
 		} else {
 			if (state == HandshakeState::NOT_INITIALIZED) {
 				// Enqueue the packet until the handshake is completed
-				waitingQueue.push(p);
+				waiting_queue.push(p);
 				// CLIENT
 				role = Role::CLIENT;
 				state = HandshakeState::WAIT_SERVER_HELLO;
@@ -234,7 +234,7 @@ UwTls::recv(Packet *p, int idSrc)
 				sendDown(p);
 			} else {
 				// Enqueue the packet until the handshake is completed
-				waitingQueue.push(p);
+				waiting_queue.push(p);
 			}
 		}
 	}
@@ -351,12 +351,12 @@ UwTls::handleHandshake(Packet *p)
 			state = HandshakeState::WAIT_CHANGE_CIPHER_SPEC;
 			interpretClientKeyExchange(p);
 			
-			if (bufferedChangeCipherSpec) {
+			if (buffered_change_cipher_spec) {
 				printOnLog(Logger::LogLevel::INFO,
 						"UWTLS",
 						"handleHandshake::A premaure ChangeCipherSpec was buffered, applying it");
-				handleChangeCipherSpec(*bufferedChangeCipherSpec);
-				bufferedChangeCipherSpec.reset();
+				handleChangeCipherSpec(*buffered_change_cipher_spec);
+				buffered_change_cipher_spec.reset();
 			}
 			
 			break;
@@ -392,7 +392,7 @@ UwTls::handleChangeCipherSpec(Packet *p)
 		printOnLog(Logger::LogLevel::INFO,
 				"UWTLS",
 				"handleChangeCipherSpec::Received an early ChangeCipherSpec, bufferizing it");
-		bufferedChangeCipherSpec = p;
+		buffered_change_cipher_spec = p;
 	} else {
 		printOnLog(Logger::LogLevel::ERROR,
 				"UWTLS",
@@ -1171,9 +1171,9 @@ UwTls::deriveStaticEcdhPremaster()
 void
 UwTls::sendBufferedPackets()
 {
-	while (!waitingQueue.empty()) {
-		Packet *p = waitingQueue.front();
-		waitingQueue.pop();
+	while (!waiting_queue.empty()) {
+		Packet *p = waiting_queue.front();
+		waiting_queue.pop();
 		
 		hdr_cmn *cmn = HDR_CMN(p);
 		
