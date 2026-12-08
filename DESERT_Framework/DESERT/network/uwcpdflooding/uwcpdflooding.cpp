@@ -24,10 +24,7 @@
 
 #include "uwcpdflooding.h"
 #include "uwcpdflooding-hdr.h"
-#include "uwphy-clmsg.h"
-
-#include <algorithm>
-#include <cmath>
+#include "uwphysical.h"
 
 #define uniform(a, b) ((RNG::defaultrng()->uniform_double() * ((b) - (a)) + (a)))
 
@@ -99,7 +96,6 @@ UwCPDflooding::UwCPDflooding()
 	, t_dupl_(20.0)
 	, alpha_(0.1)
 	, tx_count_(0)
-	, sinr_(0.0)
 	, next_report_(my_records_.end())
 { // Binding to TCL variables.
 	bind("t_min_", &t_min_);
@@ -116,14 +112,6 @@ UwCPDflooding::~UwCPDflooding()
 int
 UwCPDflooding::recvAsyncClMsg(ClMessage *m)
 {
-	if (m->type() == CLMSG_UWPHY_NEW) {
-		ClMsgNew *msg = dynamic_cast<ClMsgNew *>(m);
-		if (msg) {
-			sinr_ = msg->getSinr();
-			printOnLog(Logger::LogLevel::DEBUG, "UWCPDFLOODING",
-					"recvAsyncClMsg(ClMessage *)::SINR " + std::to_string(sinr_) + " (linear).");
-		}
-	}
 	return Module::recvAsyncClMsg(m);
 } /* UwCPDflooding::recvAsyncClMsg */
 
@@ -222,11 +210,14 @@ UwCPDflooding::recv(Packet *p)
 			return;
 		}
 
-		// L(u,v) = (1 - BER)^bits from the SINR of this packet, BER = 1/2 erfc(sqrt(SINR));
-		// the PHY sends the SINR (CLMSG_UWPHY_NEW) before passing the packet up
-		const double bits = static_cast<double>(ch->size()) * 8.0;
-		const double ber = 0.5 * std::erfc(std::sqrt(std::max(0.0, sinr_)));
-		link_quality_[v] = std::exp(bits * std::log1p(-ber)); // in (0, 1]: BER is at most 0.5
+		// L(u,v) = 1 - PER of this frame, computed by the PHY in endRx()
+		// before it passes the packet up
+		ClMsgStats stats_msg(1, BROADCAST); // layer 1 = PHY
+		sendSyncClMsg(&stats_msg);
+		const UwPhysicalStats *phy_stats =
+				dynamic_cast<const UwPhysicalStats *>(stats_msg.getStats());
+		if (phy_stats != nullptr)
+			link_quality_[v] = 1.0 - phy_stats->last_per;
 
 		/*
 		 * My record of v: which of the last 64 transmissions of v this node received.

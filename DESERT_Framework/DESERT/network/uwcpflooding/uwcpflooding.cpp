@@ -47,10 +47,8 @@
 
 #include "uwcpflooding.h"
 #include "uwcpflooding-hdr.h"
-#include "uwphy-clmsg.h"
+#include "uwphysical.h"
 
-#include <algorithm>
-#include <cmath>
 
 int hdr_uwcpflooding::offset_ = 0; /**< Offset used to access in
 										<i>hdr_uwcpflooding</i> packets header. */
@@ -118,7 +116,6 @@ UwCPFlooding::UwCPFlooding()
 	, alpha_(0.8)
 	, min_known_(3)
 	, tx_count_(0)
-	, sinr_(0.0)
 	, next_report_(my_records_.end())
 { // Binding to TCL variables.
 	bind("backoff_", &backoff_);
@@ -133,14 +130,6 @@ UwCPFlooding::~UwCPFlooding()
 int
 UwCPFlooding::recvAsyncClMsg(ClMessage *m)
 {
-	if (m->type() == CLMSG_UWPHY_NEW) {
-		ClMsgNew *msg = dynamic_cast<ClMsgNew *>(m);
-		if (msg) {
-			sinr_ = msg->getSinr();
-			printOnLog(Logger::LogLevel::DEBUG, "UWCPFLOODING",
-					"recvAsyncClMsg(ClMessage *)::SINR " + std::to_string(sinr_) + " (linear).");
-		}
-	}
 	return Module::recvAsyncClMsg(m);
 } /* UwCPFlooding::recvAsyncClMsg */
 
@@ -215,11 +204,14 @@ UwCPFlooding::recv(Packet *p)
 		const uint8_t v = ch->prev_hop_; // node that transmitted this copy
 		const uint8_t k = flh->prev_prev_hop_; // node from which v received it, 0 if v is the source
 
-		// L(u,v) = (1 - BER)^bits from the SINR of this packet, BER = 1/2 erfc(sqrt(SINR));
-		// the PHY sends the SINR (CLMSG_UWPHY_NEW) before passing the packet up
-		const double bits = static_cast<double>(ch->size()) * 8.0;
-		const double ber = 0.5 * std::erfc(std::sqrt(std::max(0.0, sinr_)));
-		link_quality_[v] = std::exp(bits * std::log1p(-ber)); // in (0, 1]: BER is at most 0.5
+		// L(u,v) = 1 - PER of this frame, computed by the PHY in endRx()
+		// before it passes the packet up
+		ClMsgStats stats_msg(1, BROADCAST); // layer 1 = PHY
+		sendSyncClMsg(&stats_msg);
+		const UwPhysicalStats *phy_stats =
+				dynamic_cast<const UwPhysicalStats *>(stats_msg.getStats());
+		if (phy_stats != nullptr)
+			link_quality_[v] = 1.0 - phy_stats->last_per;
 
 		/*
 		 * My record of v: which of the last 64 transmissions of v this node received.

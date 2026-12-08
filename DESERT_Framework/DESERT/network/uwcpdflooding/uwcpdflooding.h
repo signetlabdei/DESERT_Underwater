@@ -128,8 +128,6 @@ private:
 	double alpha_; /**< Neighbour k is covered if CP_u(k) >= alpha_. */
 	uint16_t tx_count_; /**< Number of data transmissions of this node so
 							 far; the n-th transmission carries tx_seq_ = n. */
-	double sinr_; /**< Linear SINR of the last received packet, sent by the
-					 PHY (CLMSG_UWPHY_NEW) before the packet itself. */
 
 	map_source_states packet_states_; /**< States of all the packets received
 										 by this node. */

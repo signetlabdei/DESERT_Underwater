@@ -139,7 +139,6 @@ private:
 					   are known. */
 	uint16_t tx_count_; /**< Number of data transmissions of this node so
 							 far; the n-th transmission carries tx_seq_ = n. */
-	double sinr_; /**< Linear SINR of the last received packet. */
 	map_source_states packet_states_; /**< States of all the packets received
 										 by this node. */
 	std::map<uint8_t, double> link_quality_; /**< Link quality L(u,v) of
