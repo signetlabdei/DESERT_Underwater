@@ -25,7 +25,7 @@ jobs:
       run: sudo apt-get update
 
     - name: Install dependencies
-      run: sudo apt-get install -y build-essential autoconf automake clang-format libxmu-dev libx11-dev libxmu-dev libxmu-headers libxt-dev libtool gfortran bison flex
+      run: sudo apt-get install -y build-essential autoconf automake clang-format libxmu-dev libx11-dev libxmu-dev libxmu-headers libxt-dev libtool gfortran bison flex cmake
 
     - name: Check formatting of changed source files
       env:
@@ -71,7 +71,7 @@ jobs:
       run: sudo apt-get update
 
     - name: Install dependencies
-      run: sudo apt-get install -y build-essential autoconf automake libxmu-dev libx11-dev libxmu-dev libxmu-headers libxt-dev libtool gfortran bison flex ${{ matrix.compiler_packages }}
+      run: sudo apt-get install -y build-essential autoconf automake libxmu-dev libx11-dev libxmu-dev libxmu-headers libxt-dev libtool gfortran bison flex cmake ${{ matrix.compiler_packages }}
 
     - name: Select compiler
       run: |

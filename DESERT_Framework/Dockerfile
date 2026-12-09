@@ -12,6 +12,7 @@ RUN DEBIAN_FRONTEND=noninteractive apt-get update \
                 bison \
                 build-essential \
                 ca-certificates \
+                cmake \
                 curl \
                 flex \
                 gfortran \

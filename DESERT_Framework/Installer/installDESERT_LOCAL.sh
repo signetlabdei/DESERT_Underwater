@@ -91,6 +91,17 @@ main() {
     export CROSS_ENV_FILE=""
     #*
 
+    # Fail early, before compiling anything, if the WOSS build tool is missing
+    if [ ${WITHWOSS} -eq 1 ]; then
+        type cmake > /dev/null 2>&1
+        if [ $? -ne 0 ]; then
+            err_L1 "cmake not found. cmake (>= 3.15) is required to compile WOSS! Exiting ..."
+            err_L1 "if you are using a Debian-based OS, try to execute this command:"
+            err_L1 "sudo apt-get install cmake"
+            exit 1
+        fi
+    fi
+
     handle_package host ZLIB
     handle_package host TCL
     export PATH="${BUILD_HOST}/bin:$PATH"
@@ -892,75 +903,76 @@ build_BELLHOP() {
 build_WOSS() {
     info_L1 "woss-$WOSS_VERSION"
     start="$(date +%s)"
+    woss_log="${currentBuildLog}/woss-${WOSS_VERSION}-$*.log"
 
+    # WOSS >= 2.1.0 is built with CMake (autotools is obsolete). CMake expects
+    # NSALLINONE_PATH to contain the "ns-2.34", "tclcl" and "otcl" subdirs,
+    # whereas DESERT unpacks them with their version in the name: stage a
+    # directory of symlinks that provides the expected layout.
+    woss_nsallinone="${currentBuildLog}/woss-ns-allinone"
+    rm -rf "${woss_nsallinone}"
+    mkdir -p "${woss_nsallinone}"
+    ln -s "${currentBuildLog}/$(cd ${currentBuildLog}; ls -d ns-2* | head -n 1)" "${woss_nsallinone}/ns-2.34"
+    ln -s "${currentBuildLog}/${TCLCL_DIR}" "${woss_nsallinone}/tclcl"
+    ln -s "${currentBuildLog}/${OTCL_DIR}" "${woss_nsallinone}/otcl"
+    ln -s "${DEST_FOLDER}/include" "${woss_nsallinone}/include"
+
+    # The WOSS CMake build does not link libWOSSPhy against the NS-Miracle libraries
     info_L2 "patch      [$*]"
-    if [ -f Makefile ]; then
-        make distclean > "${currentBuildLog}/woss-${WOSS_VERSION}-$*.log" 2>&1
+    if ! grep -q NSMIRACLE_LIB_PATH woss_phy/CMakeLists.txt; then
+        patch -p1 < ${UNPACKED_FOLDER}/${PATCHES_DIR}/woss-link-nsmiracle-libs.patch > "${woss_log}" 2>&1
+        if [ $? -ne 0 ]; then
+            err_L1 "Error while patching woss-${WOSS_VERSION}! Exiting ..."
+            tail -n 50 ${woss_log}
+            exit 1
+        fi
     fi
 
-    patch -p1 < ${UNPACKED_FOLDER}/${PATCHES_DIR}/woss-remove-nsmiracle-extra-deps.patch >> "${currentBuildLog}/woss-${WOSS_VERSION}-$*.log"  2>&1
-    patch -p1 < ${UNPACKED_FOLDER}/${PATCHES_DIR}/woss-remove-nsallinone-extra-deps.patch >> "${currentBuildLog}/woss-${WOSS_VERSION}-$*.log"  2>&1
-    # if [ $? -ne 0 ]
-    # then
-    #    print_error "woss-$WOSS_VERSION error during patching! Exiting ..."
-    #    exit
-    # fi
-    ./autogen.sh >> "${currentBuildLog}/woss-${WOSS_VERSION}-$*.log" 2>&1
-    printf ">>>\n" >> "${currentBuildLog}/woss-${WOSS_VERSION}-$*.log"
-    ./autogen.sh >> "${currentBuildLog}/woss-${WOSS_VERSION}-$*.log" 2>&1
-    if [ $? -ne 0 ]; then
-        err_L1 "Error with autogen.sh! Exiting ..."
-        tail -n 50 ${currentBuildLog}/woss-${WOSS_VERSION}-$*.log
-        exit 1
-    fi
-    info_L2 "configure  [$*]"
-    CXXFLAGS="-Wno-write-strings"                                                  \
-    CXXFLAGS="$CXXFLAGS -Wno-overloaded-virtual"                                   \
-      CFLAGS="-Wno-write-strings"                                                  \
-    CPPFLAGS=-I${currentBuildLog}/netcdf-cxx-${NETCDFCXX_VERSION}/cxx              \
-     LDFLAGS=-L${DEST_FOLDER}/lib                                                  \
-    ./configure --target=${ARCH}                                                   \
-                --host=${ARCH}                                                     \
-                --build=${HOST}                                                    \
-                --with-ns-allinone=${currentBuildLog}                              \
-                --with-nsmiracle=${currentBuildLog}/${NSMIRACLE_DIR}               \
-                --with-netcdf4=${DEST_FOLDER}                                      \
-                --prefix=${DEST_FOLDER}                                            \
-                >> "${currentBuildLog}/woss-${WOSS_VERSION}-$*.log" 2>&1
-
+    info_L2 "cmake      [$*]"
+    rm -rf build
+    cmake -S . -B build                                                \
+          -DCMAKE_BUILD_TYPE=${WOSS_BUILD_TYPE:-RelWithDebInfo}        \
+          -DCMAKE_INSTALL_PREFIX=${DEST_FOLDER}                        \
+          -DCMAKE_INSTALL_RPATH=${DEST_FOLDER}/lib                     \
+          -DNETCDF4_PATH=${DEST_FOLDER}                                \
+          -DNSALLINONE_PATH=${woss_nsallinone}                         \
+          -DNSMIRACLE_PATH=${currentBuildLog}/${NSMIRACLE_DIR}         \
+          -DNSMIRACLE_LIB_PATH=${DEST_FOLDER}/lib                      \
+          >> "${woss_log}" 2>&1
     if [ $? -ne 0 ]; then
         err_L1 "Error during the configuration of woss-${WOSS_VERSION}! Exiting ..."
-        tail -n 50 ${currentBuildLog}/woss-${WOSS_VERSION}-$*.log
+        tail -n 50 ${woss_log}
         exit 1
     fi
 
-    if [ -f Makefile ]; then
-        make clean >>  "${currentBuildLog}/woss-${WOSS_VERSION}-$*.log" 2>&1
-    fi
     info_L2 "make       [$*]"
-    make >>  "${currentBuildLog}/woss-${WOSS_VERSION}-$*.log" 2>&1
+    cmake --build build -j$(nproc 2>/dev/null || echo 1) >> "${woss_log}" 2>&1
     if [ $? -ne 0 ]; then
         err_L1 "Error during the compilation of woss-${WOSS_VERSION}! Exiting ..."
-        tail -n 50 ${currentBuildLog}/woss-${WOSS_VERSION}-$*.log
+        tail -n 50 ${woss_log}
         exit 1
     fi
-    # Since WOSS is checking bellhop sanity during check, we need to temporarily add it 
+
+    # Since WOSS is checking bellhop sanity during the tests, we need to temporarily add it
     # to PATH, since WOSS can't know bellhop's bin path
-    export PATH="${DEST_FOLDER}/bin:$PATH"
-    make check >> ${currentBuildLog}/woss-${WOSS_VERSION}-$*.log 2>&1
+    info_L2 "make check [$*]"
+    (
+        export PATH="${DEST_FOLDER}/bin:$PATH"
+        cd build && ctest --output-on-failure >> "${woss_log}" 2>&1
+    )
     if [ $? -ne 0 ]; then
-	err_L1 "Error during make check of woss-${WOSS_VERSION}! Exiting..."
-	tail -n 50 ${currentBuildLog}/woss-${WOSS_VERSION}-$*.log
-	exit 1
+        err_L1 "Error during the tests of woss-${WOSS_VERSION}! Exiting..."
+        tail -n 50 ${woss_log}
+        exit 1
     fi
-	info_L2 "make inst  [$*]"
-    make install >>  "${currentBuildLog}/woss-${WOSS_VERSION}-$*.log" 2>&1
+
+    info_L2 "make inst  [$*]"
+    cmake --build build --target install >> "${woss_log}" 2>&1
     if [ $? -ne 0 ]; then
         err_L1 "Error during the installation of woss-${WOSS_VERSION}! Exiting ..."
-        tail -n 50 ${currentBuildLog}/woss-${WOSS_VERSION}-$*.log
+        tail -n 50 ${woss_log}
         exit 1
     fi
-    info_L2 "make inst  [$*]"
     elapsed=`expr $(date +%s) - $start`
     ok_L1 "completed in ${elapsed}s"
 }

@@ -19,13 +19,14 @@ Before installing the **DESERT framework**, please check that your host device h
 - gfortran  
 - bison  
 - flex  
+- cmake (version 3.15 or newer, only required to install the [WOSS](#woss-integration) libraries)  
 
 ### Debian
 
 If you are using a Debian-based Linux distribution (e.g., Ubuntu, Linux Mint, etc...), you can type the following command in a terminal, in order to install all dependencies above:
 
 ```console
-$ sudo apt-get install build-essential autoconf automake curl libcurl4-gnutls-dev libxmu-dev libx11-dev libxmu-headers libxt-dev libxml2-dev libtool gfortran bison flex
+$ sudo apt-get install build-essential autoconf automake curl libcurl4-gnutls-dev libxmu-dev libx11-dev libxmu-headers libxt-dev libxml2-dev libtool gfortran bison flex cmake
 ```
 
 ### Arch Linux
@@ -33,7 +34,7 @@ $ sudo apt-get install build-essential autoconf automake curl libcurl4-gnutls-de
 If you are using an Arch Linux based distribution, you can type the following command in a terminal:
 
 ```console
-$ sudo pacman -S base-devel make tk gcc-fortran bison flex autoconf automake curl libtool patch patchutils libxml2
+$ sudo pacman -S base-devel make tk gcc-fortran bison flex autoconf automake curl libtool patch patchutils libxml2 cmake
 ```
 
 ### Fedora
@@ -48,6 +49,7 @@ Before installing the DESERT framework in Fedora, check that your host device ha
 - libX11-devel  
 - patch  
 - patchutils  
+- cmake  
 
 Note that main C development tools are installed by installing the package group **"C Development Tools and Libraries"**.  
 To install all the software requirements you can run the following commands in a terminal:
@@ -61,7 +63,7 @@ $ dnf groupinstall "C Development Tools and Libraries"
 ```
 then:
 ```console
-$ dnf install gcc-gfortran curl libcurl-devel libXmu-devel libX11-devel patch patchutils libxml2
+$ dnf install gcc-gfortran curl libcurl-devel libXmu-devel libX11-devel patch patchutils libxml2 cmake
 ```
 
 ## Download and install
@@ -175,6 +177,28 @@ $ ./install.sh --target LOCAL --inst_mode development --dest_folder <destination
 ```
 
 If you encounter any problem while building this library, you can refer to github and open a dedicated issue, that we will investigate.
+
+### WOSS integration
+
+DESERT ships [WOSS](https://woss.dei.unipd.it) 2.1.0 (see `WOSS_VERSION` in `commonVariables.sh`) and installs it when the `--with-woss` option is used (or when you answer *yes* in the wizard). Along with WOSS, the installer builds and installs its dependencies, namely HDF5, NetCDF-C, NetCDF-C++4 and the Acoustic Toolbox (Bellhop), all inside the destination folder, so no super-user credentials are needed.
+
+Starting from version 2.1.0, WOSS is built with **CMake** (the autotools build system of WOSS is obsolete). For this reason `cmake` (3.15 or newer) and a C++17 compiler (GCC 7 or newer) are required in addition to `gfortran` (needed by Bellhop) when `--with-woss` is selected. The installer performs the following steps (see `build_WOSS()` in `Installer/installDESERT_LOCAL.sh`):
+
+1. applies the `woss-link-nsmiracle-libs.patch` patch (`patches.tar.gz`), which makes `libWOSSPhy` link against the NS-Miracle libraries (required in order to `load libWOSSPhy.so` from tcl);
+2. configures WOSS with `cmake`, using the NetCDF4 and the NS-2/NS-Miracle copies just installed (`-DNETCDF4_PATH`, `-DNSALLINONE_PATH`, `-DNSMIRACLE_PATH`) and the destination folder as install prefix (`-DCMAKE_INSTALL_PREFIX`);
+3. builds `libWOSS` and `libWOSSPhy` with `cmake --build`;
+4. runs the WOSS test suite with `ctest` (Bellhop is temporarily added to the `PATH`);
+5. installs the libraries in the `lib` folder of the destination folder.
+
+The CMake build type defaults to `RelWithDebInfo` (assertions enabled). To build WOSS in `Release` mode (assertions removed) export the `WOSS_BUILD_TYPE` variable before running the installer:
+
+```console
+$ WOSS_BUILD_TYPE=Release ./install.sh --target LOCAL --inst_mode development --dest_folder <destination-folder-path> --with-woss --addons ALL
+```
+
+The WOSS logs are available in `<destination-folder-path>/.buildHost/woss-<version>-host.log`.
+
+Please note that the WOSS databases (e.g., GEBCO bathymetry, SSP and sediments) are not installed by DESERT: see the [WOSS installation guide](https://woss.dei.unipd.it/woss/doc/html/md_INSTALL.html) for instructions on how to download them.
 
 
 ### After the installation has been completed
