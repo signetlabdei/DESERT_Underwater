@@ -49,24 +49,27 @@ jobs:
         W=/tmp/DESERT_buildCopy_LOCAL/.buildHost/woss-2.1.0
         cd $W/build/tests
         export LD_LIBRARY_PATH=/tmp/DESERT_buildCopy_LOCAL/lib:$W/build/woss
-        for t in "glibc.cpu.hwcaps=-AVX512F,-AVX512VL,-AVX512BW,-AVX512DQ,-AVX512CD" "glibc.cpu.hwcaps=-AVX2,-FMA,-AVX512F,-AVX512VL,-AVX512BW,-AVX512DQ,-AVX512CD"; do
-          echo "== $t"; GLIBC_TUNABLES=$t ./woss-unit-test-bin 2>&1 | tail -3 | cut -c1-120
-        done
         cat > /tmp/t.cpp <<'EOF'
         #include <cstdio>
+        #include <cmath>
         #include "location-definitions.h"
         using namespace woss;
-        int main() {
-          CoordZ a(45.0, 12.0, 10.0), b(45.0, 12.0, 10.0);
-          auto ca = a.getCartCoords(CoordZ::CoordZSpheroidType::COORDZ_SPHERE);
-          auto cb = b.getCartCoords(CoordZ::CoordZSpheroidType::COORDZ_SPHERE);
-          std::printf("dist=%.17g x=%.17g %.17g y=%.17g %.17g z=%.17g %.17g\n", a.getCartDistance(b), ca.getX(), cb.getX(), ca.getY(), cb.getY(), ca.getZ(), cb.getZ());
-          Location l(a); std::printf("equiv=%d\n", (int)l.isEquivalentTo(b));
-          CoordZ c = l.getLocation(); std::printf("dist2=%.17g\n", c.getCartDistance(b));
+        int main(int argc, char**) {
+          volatile double la = 45.0 + argc - 1, lo = 12.0, de = 10.0;
+          CoordZ a(la, lo, de), b(la, lo, de);
+          auto ca = a.getCartCoords(CoordZ::CoordZSpheroidType::COORDZ_WGS84);
+          auto cb = b.getCartCoords(CoordZ::CoordZSpheroidType::COORDZ_WGS84);
+          std::printf("dist=%.17g\n x=%.17g %.17g\n y=%.17g %.17g\n z=%.17g %.17g\n", a.getCartDistance(b), ca.getX(), cb.getX(), ca.getY(), cb.getY(), ca.getZ(), cb.getZ());
+          double r = M_PI / 180.0 * la;
+          std::printf("sin=%.17g cos=%.17g sin2=%.17g\n", std::sin(r), std::cos(r), std::sin(M_PI / 180.0 * la));
         }
         EOF
-        g++ -std=c++17 -O2 /tmp/t.cpp -I$W/woss -I$W/woss/woss_def -L$W/build/woss -lWOSS -o /tmp/t 2>&1 | head -5
-        /tmp/t
+        for f in "-O2" "-O0" "-O2 -fno-tree-vectorize" "-O2 -ffp-contract=off" "-O2 -fno-builtin"; do
+          echo "== $f"; g++ -std=c++17 $f /tmp/t.cpp -I$W/woss -I$W/woss/woss_def -L$W/build/woss -lWOSS -o /tmp/t 2>&1 | head -5
+          /tmp/t
+        done
+        echo "== nm"; nm -D /lib/x86_64-linux-gnu/libm.so.6 | grep -c ' sincos'
+        objdump -d --no-show-raw-insn $W/build/woss/libWOSS.so | grep -c 'vfmadd\|vfmsub' || true
 
     - name: Run DESERT smoke test
       working-directory: DESERT_Framework/DESERT/samples/desert_samples/Application
