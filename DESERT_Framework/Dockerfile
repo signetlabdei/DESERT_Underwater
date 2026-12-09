@@ -21,6 +21,7 @@ RUN DEBIAN_FRONTEND=noninteractive apt-get update \
                 libxmu-dev \
                 libxmu-headers \
                 libxt-dev \
+                libssl-dev \
         && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /work
