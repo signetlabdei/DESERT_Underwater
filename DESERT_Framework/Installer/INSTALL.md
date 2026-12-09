@@ -7,6 +7,8 @@ Before installing the **DESERT framework**, please check that your host device h
 - build-essential  
 - autoconf  
 - automake  
+- curl
+- libcurl4-gnutls-dev
 - libxmu-dev  
 - libx11-dev  
 - libxmu-dev  
@@ -41,6 +43,8 @@ Before installing the DESERT framework in Fedora, check that your host device ha
 
 - C Development Tools and Libraries  
 - gcc-gfortran  
+- curl
+- libcurl-devel
 - libXmu-devel  
 - libX11-devel  
 - openssl-devel  
@@ -51,9 +55,13 @@ Note that main C development tools are installed by installing the package group
 To install all the software requirements you can run the following commands in a terminal:
 
 ```console
+$ dnf install @c-development
+```
+or for older versions:
+```console
 $ dnf groupinstall "C Development Tools and Libraries"
 ```
-
+then:
 ```console
 $ dnf install gcc-gfortran curl libcurl-devel libXmu-devel libX11-devel openssl-devel patch patchutils libxml2
 ```
