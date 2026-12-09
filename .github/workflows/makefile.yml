@@ -45,14 +45,28 @@ jobs:
     - name: TMP debug WOSS
       if: failure()
       run: |
-        lscpu | grep -i 'model name\|flags' | cut -c1-400
-        gcc --version | head -1; cmake --version | head -1
-        env | sort | grep -v -i 'token\|secret' | head -60
-        sed -n 1,40p /tmp/DESERT_buildCopy_LOCAL/.buildHost/woss-2.1.0-host.log
-        cd /tmp/DESERT_buildCopy_LOCAL/.buildHost/woss-2.1.0/build/tests
-        export LD_LIBRARY_PATH=/tmp/DESERT_buildCopy_LOCAL/lib
-        ./woss-unit-test-bin 2>&1 | tail -15
-        ldd ./woss-unit-test-bin | head -20
+        lscpu | grep -i 'model name'
+        W=/tmp/DESERT_buildCopy_LOCAL/.buildHost/woss-2.1.0
+        cd $W/build/tests
+        export LD_LIBRARY_PATH=/tmp/DESERT_buildCopy_LOCAL/lib:$W/build/woss
+        for t in "glibc.cpu.hwcaps=-AVX512F,-AVX512VL,-AVX512BW,-AVX512DQ,-AVX512CD" "glibc.cpu.hwcaps=-AVX2,-FMA,-AVX512F,-AVX512VL,-AVX512BW,-AVX512DQ,-AVX512CD"; do
+          echo "== $t"; GLIBC_TUNABLES=$t ./woss-unit-test-bin 2>&1 | tail -3 | cut -c1-120
+        done
+        cat > /tmp/t.cpp <<'EOF'
+        #include <cstdio>
+        #include "location-definitions.h"
+        using namespace woss;
+        int main() {
+          CoordZ a(45.0, 12.0, 10.0), b(45.0, 12.0, 10.0);
+          auto ca = a.getCartCoords(CoordZ::CoordZSpheroidType::COORDZ_SPHERE);
+          auto cb = b.getCartCoords(CoordZ::CoordZSpheroidType::COORDZ_SPHERE);
+          std::printf("dist=%.17g x=%.17g %.17g y=%.17g %.17g z=%.17g %.17g\n", a.getCartDistance(b), ca.getX(), cb.getX(), ca.getY(), cb.getY(), ca.getZ(), cb.getZ());
+          Location l(a); std::printf("equiv=%d\n", (int)l.isEquivalentTo(b));
+          CoordZ c = l.getLocation(); std::printf("dist2=%.17g\n", c.getCartDistance(b));
+        }
+        EOF
+        g++ -std=c++17 -O2 /tmp/t.cpp -I$W/woss -I$W/woss/woss_def -L$W/build/woss -lWOSS -o /tmp/t 2>&1 | head -5
+        /tmp/t
 
     - name: Run DESERT smoke test
       working-directory: DESERT_Framework/DESERT/samples/desert_samples/Application
