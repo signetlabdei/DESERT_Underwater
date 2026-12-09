@@ -946,6 +946,10 @@ build_WOSS() {
         fi
     fi
 
+    # -ffp-contract=off: WOSS compares floating point coordinates for equality (e.g.,
+    # Location::isEquivalentTo with zero tolerance). When the compiler targets FMA-capable
+    # CPUs (e.g., the default on recent distributions) the contracted operations can give
+    # different results for the very same input, making WOSS unit tests fail.
     info_L2 "cmake      [$*]"
     rm -rf build
     cmake -S . -B build                                                \
@@ -956,6 +960,7 @@ build_WOSS() {
           -DNSALLINONE_PATH=${woss_nsallinone}                         \
           -DNSMIRACLE_PATH=${currentBuildLog}/${NSMIRACLE_DIR}         \
           -DNSMIRACLE_LIB_PATH=${DEST_FOLDER}/lib                      \
+          -DCMAKE_CXX_FLAGS="${CXXFLAGS} -ffp-contract=off"            \
           >> "${woss_log}" 2>&1
     if [ $? -ne 0 ]; then
         err_L1 "Error during the configuration of woss-${WOSS_VERSION}! Exiting ..."
