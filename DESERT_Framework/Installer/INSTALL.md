@@ -19,7 +19,7 @@ Before installing the **DESERT framework**, please check that your host device h
 - gfortran  
 - bison  
 - flex  
-- cmake (version 3.15 or newer, only required to install the [WOSS](#woss-integration) libraries)  
+- cmake (version 3.26 or newer, only required to install the [WOSS](#woss-integration) libraries)  
 
 ### Debian
 
@@ -180,9 +180,17 @@ If you encounter any problem while building this library, you can refer to githu
 
 ### WOSS integration
 
-DESERT ships [WOSS](https://woss.dei.unipd.it) 2.1.0 (see `WOSS_VERSION` in `commonVariables.sh`) and installs it when the `--with-woss` option is used (or when you answer *yes* in the wizard). Along with WOSS, the installer builds and installs its dependencies, namely HDF5, NetCDF-C, NetCDF-C++4 and the Acoustic Toolbox (Bellhop), all inside the destination folder, so no super-user credentials are needed.
+DESERT ships [WOSS](https://woss.dei.unipd.it) 2.1.0 (see `WOSS_VERSION` in `commonVariables.sh`) and installs it when the `--with-woss` option is used (or when you answer *yes* in the wizard). Along with WOSS, the installer builds and installs, in this order, the versions of its dependencies recommended in the [WOSS installation guide](https://woss.dei.unipd.it/woss/doc/html/md_INSTALL.html), all inside the destination folder, so no super-user credentials are needed:
 
-Starting from version 2.1.0, WOSS is built with **CMake** (the autotools build system of WOSS is obsolete). For this reason `cmake` (3.15 or newer) and a C++17 compiler (GCC 7 or newer) are required in addition to `gfortran` (needed by Bellhop) when `--with-woss` is selected. The installer performs the following steps (see `build_WOSS()` in `Installer/installDESERT_LOCAL.sh`):
+| Package | Version | Build system |
+| ------- | ------- | ------------ |
+| HDF5 | 2.1.1 | CMake |
+| NetCDF-C | 4.10.1 | CMake |
+| NetCDF-C++4 | 4.3.1 | autotools |
+| Acoustic Toolbox (Bellhop) | July 2026 (`at_2026_7`) | make (requires `gfortran`) |
+| WOSS | 2.1.0 | CMake |
+
+HDF5 2.x does not provide autotools anymore and WOSS 2.1.0 supersedes its autotools build system with CMake. For this reason `cmake` **3.26 or newer** (required by HDF5 2.x) and a C++17 compiler (GCC 7 or newer) are required in addition to `gfortran` when `--with-woss` is selected; the installer stops immediately if a suitable `cmake` is not found. On distributions shipping an older `cmake` (e.g., Debian 12 or Ubuntu 22.04) you can install a newer one from the backports, from `pip install cmake` or from [cmake.org](https://cmake.org/download/). The WOSS installation performs the following steps (see `build_WOSS()` in `Installer/installDESERT_LOCAL.sh`):
 
 1. applies the `woss-link-nsmiracle-libs.patch` patch (`patches.tar.gz`), which makes `libWOSSPhy` link against the NS-Miracle libraries (required in order to `load libWOSSPhy.so` from tcl);
 2. configures WOSS with `cmake`, using the NetCDF4 and the NS-2/NS-Miracle copies just installed (`-DNETCDF4_PATH`, `-DNSALLINONE_PATH`, `-DNSMIRACLE_PATH`) and the destination folder as install prefix (`-DCMAKE_INSTALL_PREFIX`);

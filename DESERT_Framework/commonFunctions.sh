@@ -347,7 +347,7 @@ wizard_function_wossRequire() {
     printf "\n"
     wizard__print_L2 "Setting of the WOSS_${WOSS_VERSION} libraries installation."
     wizard__print_L3 "WARNING: To install the WOSS libraries, you need the gfortran compiler "
-    wizard__print_L3 "         and cmake (>= 3.15) to be available on your OS."
+    wizard__print_L3 "         and cmake (>= 3.26) to be available on your OS."
     wizard__print_L3 "         If you are using a Debian-based OS, you can try to execute"
     wizard__print_L3 "         this command: sudo apt-get install gfortran cmake"
     wizard__print_L3 "WARNING: If you want to use enviromental databases for SSP, bathymetry,"

@@ -92,12 +92,18 @@ main() {
     #*
 
     # Fail early, before compiling anything, if the WOSS build tool is missing
+    # (cmake >= 3.26 is required by HDF5 2.x, which WOSS depends on)
     if [ ${WITHWOSS} -eq 1 ]; then
-        type cmake > /dev/null 2>&1
-        if [ $? -ne 0 ]; then
-            err_L1 "cmake not found. cmake (>= 3.15) is required to compile WOSS! Exiting ..."
+        cmake_min="3.26"
+        cmake_cur="$(cmake --version 2>/dev/null | head -n1 | awk '{print $3}')"
+        if [ -z "${cmake_cur}" ]; then
+            err_L1 "cmake not found. cmake (>= ${cmake_min}) is required to compile WOSS! Exiting ..."
             err_L1 "if you are using a Debian-based OS, try to execute this command:"
             err_L1 "sudo apt-get install cmake"
+            exit 1
+        fi
+        if [ "$(printf '%s\n%s\n' "${cmake_min}" "${cmake_cur}" | sort -V | head -n1)" != "${cmake_min}" ]; then
+            err_L1 "cmake ${cmake_cur} found, but cmake (>= ${cmake_min}) is required to compile WOSS! Exiting ..."
             exit 1
         fi
     fi
@@ -721,28 +727,36 @@ build_HDF5() {
     info_L1 "hdf-5-${HDF5_VERSION}"
     start="$(date +%s)"
 
-    if [ -f Makefile ]; then
-        make distclean > "${currentBuildLog}/hdf5-${HDF5_VERSION}-$*.log" 2>&1
-    fi
+    hdf5_log="${currentBuildLog}/hdf5-${HDF5_VERSION}-$*.log"
 
-    info_L2 "configure  [$*]"
-    CXXFLAGS="-Wno-write-strings"       \
-    CFLAGS="-Wno-write-strings"       \
-    ./configure --target=${ARCH}        \
-                --host=${ARCH}          \
-                --build=${HOST}         \
-                --enable-shared         \
-                --with-zlib=${DEST_FOLDER} \
-                --prefix=${DEST_FOLDER} \
-                >> "${currentBuildLog}/hdf5-${HDF5_VERSION}-$*.log" 2>&1
+    # HDF5 >= 2.0 is built with CMake only (autotools has been dropped upstream)
+    info_L2 "cmake      [$*]"
+    rm -rf build
+    cmake -S . -B build                                  \
+          -DCMAKE_BUILD_TYPE=Release                     \
+          -DCMAKE_INSTALL_PREFIX=${DEST_FOLDER}          \
+          -DCMAKE_INSTALL_LIBDIR=lib                     \
+          -DCMAKE_PREFIX_PATH=${DEST_FOLDER}             \
+          -DCMAKE_INSTALL_RPATH=${DEST_FOLDER}/lib       \
+          -DBUILD_SHARED_LIBS=ON                         \
+          -DBUILD_STATIC_LIBS=OFF                        \
+          -DBUILD_TESTING=OFF                            \
+          -DHDF5_ENABLE_ZLIB_SUPPORT=ON                  \
+          -DHDF5_BUILD_CPP_LIB=ON                        \
+          -DHDF5_BUILD_JAVA=OFF                          \
+          -DHDF5_BUILD_FORTRAN=OFF                       \
+          -DHDF5_BUILD_EXAMPLES=OFF                      \
+          -DHDF5_BUILD_TOOLS=OFF                         \
+          > "${hdf5_log}" 2>&1
     if [ $? -ne 0 ]; then
         err_L1 "Error during the configuration of hdf5-${HDF5_VERSION}! Exiting ..."
-        tail -n 50 ${currentBuildLog}/hdf5-${HDF5_VERSION}-$*.log
+        tail -n 50 ${hdf5_log}
         exit 1
     fi
 
     info_L2 "make       [$*]"
-    make install >> "${currentBuildLog}/hdf5-${HDF5_VERSION}-$*.log" 2>&1
+    cmake --build build -j$(nproc 2>/dev/null || echo 1) >> "${hdf5_log}" 2>&1 \
+        && cmake --build build --target install >> "${hdf5_log}" 2>&1
     if [ $? -ne 0 ]; then
         err_L1 "Error during the compilation or installation of hdf5-${HDF5_VERSION}! Exiting ..."
         tail -n 50 ${currentBuildLog}/hdf5-${HDF5_VERSION}-$*.log
@@ -756,35 +770,36 @@ build_NETCDF() {
     info_L1 "netcdf-${NETCDF_VERSION}"
     start="$(date +%s)"
 
-    if [ -f Makefile ]; then
-        make distclean > "${currentBuildLog}/netcdf-${NETCDF_VERSION}-$*.log" 2>&1
-    fi
+    netcdf_log="${currentBuildLog}/netcdf-${NETCDF_VERSION}-$*.log"
 
-    info_L2 "configure  [$*]"
-    CXXFLAGS="-Wno-write-strings"       \
-    CFLAGS="-Wno-write-strings"       \
-#    CPPFLAGS="$CPPFLAGS -I${DEST_FOLDER}/include" \
-#    LDFLAGS="$LDFLAGS -L${DEST_FOLDER}/include/lib" \
-    ./configure --target=${ARCH}        \
-                --host=${ARCH}          \
-                --build=${HOST}         \
-                --enable-shared         \
-                --enable-logging      \
-                --enable-netcdf-4      \
-                --disable-dap           \
-                --disable-byterange     \
-                --prefix=${DEST_FOLDER} \
-                CPPFLAGS="$CPPFLAGS -I${DEST_FOLDER}/include" \
-                LDFLAGS="$LDFLAGS -L${DEST_FOLDER}/lib" \
-                >> "${currentBuildLog}/netcdf-${NETCDF_VERSION}-$*.log" 2>&1
+    # NetCDF-C is built with CMake, as suggested in the WOSS installation guide
+    info_L2 "cmake      [$*]"
+    rm -rf build
+    cmake -S . -B build                                  \
+          -DCMAKE_BUILD_TYPE=Release                     \
+          -DCMAKE_INSTALL_PREFIX=${DEST_FOLDER}          \
+          -DCMAKE_INSTALL_LIBDIR=lib                     \
+          -DCMAKE_PREFIX_PATH=${DEST_FOLDER}             \
+          -DCMAKE_INSTALL_RPATH=${DEST_FOLDER}/lib       \
+          -DBUILD_SHARED_LIBS=ON                         \
+          -DNETCDF_ENABLE_HDF5=ON                        \
+          -DNETCDF_ENABLE_LOGGING=ON                     \
+          -DNETCDF_ENABLE_DAP=OFF                        \
+          -DNETCDF_ENABLE_BYTERANGE=OFF                  \
+          -DNETCDF_ENABLE_LIBXML2=OFF                    \
+          -DNETCDF_ENABLE_TESTS=OFF                      \
+          -DNETCDF_ENABLE_EXAMPLES=OFF                   \
+          -DHDF5_ROOT=${DEST_FOLDER}                     \
+          > "${netcdf_log}" 2>&1
     if [ $? -ne 0 ]; then
         err_L1 "Error during the configuration of netcdf-${NETCDF_VERSION}! Exiting ..."
-        tail -n 50 ${currentBuildLog}/netcdf-${NETCDF_VERSION}-$*.log
+        tail -n 50 ${netcdf_log}
         exit 1
     fi
 
     info_L2 "make       [$*]"
-    make install >> "${currentBuildLog}/netcdf-${NETCDF_VERSION}-$*.log" 2>&1
+    cmake --build build -j$(nproc 2>/dev/null || echo 1) >> "${netcdf_log}" 2>&1 \
+        && cmake --build build --target install >> "${netcdf_log}" 2>&1
     if [ $? -ne 0 ]; then
         err_L1 "Error during the compilation or installation of netcdf-${NETCDF_VERSION}! Exiting ..."
         tail -n 50 ${currentBuildLog}/netcdf-${NETCDF_VERSION}-$*.log
@@ -811,6 +826,9 @@ build_NETCDF() {
 build_NETCDFCXX() {
     info_L1 "netcdf-cxx-${NETCDFCXX_VERSION}"
     start="$(date +%s)"
+
+    # make configure use nc-config (installed with NetCDF-C) to detect the NetCDF-C capabilities
+    export PATH="${DEST_FOLDER}/bin:$PATH"
 
     if [ -f Makefile ]; then
         make distclean > "${currentBuildLog}/netcdf-cxx-${NETCDFCXX_VERSION}-$*.log" 2>&1
@@ -958,6 +976,7 @@ build_WOSS() {
     info_L2 "make check [$*]"
     (
         export PATH="${DEST_FOLDER}/bin:$PATH"
+        export LD_LIBRARY_PATH="${DEST_FOLDER}/lib:${LD_LIBRARY_PATH}"
         cd build && ctest --output-on-failure >> "${woss_log}" 2>&1
     )
     if [ $? -ne 0 ]; then
