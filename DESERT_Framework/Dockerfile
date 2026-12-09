@@ -4,7 +4,9 @@ ENV LANG=C.UTF-8
 ENV TZ=UTC
 ARG DESERT_TAG=master
 
-RUN DEBIAN_FRONTEND=noninteractive apt-get update \
+# cmake >= 3.26 (required by HDF5 2.x, used by WOSS) is not available in Debian 12: install it from backports
+RUN echo "deb http://deb.debian.org/debian bookworm-backports main" > /etc/apt/sources.list.d/backports.list \
+        && DEBIAN_FRONTEND=noninteractive apt-get update \
         && apt-get install -y --no-install-recommends \
                 autoconf \
                 automake \
@@ -24,6 +26,8 @@ RUN DEBIAN_FRONTEND=noninteractive apt-get update \
                 libxmu-headers \
                 libxt-dev \
                 libssl-dev \
+                pkg-config \
+        && apt-get install -y --no-install-recommends -t bookworm-backports cmake \
         && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /work
@@ -41,6 +45,7 @@ ENV TZ=UTC
 RUN DEBIAN_FRONTEND=noninteractive apt-get update \
         && apt-get install -y --no-install-recommends \
                 bash \
+                libcurl3-gnutls \
                 libgfortran5 \
                 libstdc++6 \
                 libx11-6 \

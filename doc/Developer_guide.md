@@ -647,6 +647,7 @@ main() {
     handle_package host NSMIRACLE
     handle_package host DESERT
     if [ ${WITHWOSS} -eq 1 ]; then
+        handle_package host HDF5
         handle_package host NETCDF
         handle_package host NETCDFCXX
         handle_package host BELLHOP
@@ -658,6 +659,8 @@ main() {
     #******************************************************************************
 }
 ```
+
+Notice that, since WOSS 2.1.0, the `WOSS` package is built with **CMake** (`build_WOSS()` in `installDESERT_LOCAL.sh`), while all the other packages still use autotools. The WOSS sources are kept in `woss-<version>` inside the build folder (so that addons can use its headers via `--with-woss`), whereas its shared libraries (`libWOSS`, `libWOSSPhy`) are installed in the `lib` folder of the destination folder.
 
 Notice the `host` directive.
 This tells the installation script to compile the libraries for the current host.
