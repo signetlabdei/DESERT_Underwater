@@ -25,6 +25,7 @@ RUN echo "deb http://deb.debian.org/debian bookworm-backports main" > /etc/apt/s
                 libxmu-dev \
                 libxmu-headers \
                 libxt-dev \
+                pkg-config \
         && apt-get install -y --no-install-recommends -t bookworm-backports cmake \
         && rm -rf /var/lib/apt/lists/*
 
@@ -43,6 +44,7 @@ ENV TZ=UTC
 RUN DEBIAN_FRONTEND=noninteractive apt-get update \
         && apt-get install -y --no-install-recommends \
                 bash \
+                libcurl3-gnutls \
                 libgfortran5 \
                 libstdc++6 \
                 libx11-6 \
