@@ -1,13 +1,20 @@
+# This Python script is the main runner for the multimodal reinforcement learning framework.
+# It sets up the simulation environment, generates waypoints for the mobile nodes, and manages the
+# training and evaluation of the agents based on the provided configuration. 
+# The configuration parameters can be adjusted by editing the runner_config.yaml file. 
+# The script saves the results of the simulation, including logs and models, in a structured output folder
+# for further analysis and visualization.
+
 import simulation_utils as sim
-import waypoint_generator
+import waypoints_generator
 from pathlib import Path
 import numpy as np
 import argparse
 import shutil
-import json
+import yaml
 import os
 
-default_config = {
+fallback_config = {
 
     "rng_stream": 0,
     "windspeed_mean": 10.0,
@@ -19,8 +26,8 @@ default_config = {
     "mode": 2,
     "cbr_period_1": 10,
     "pktsize_1": 64,
-    "cbr_period_2": 1,
-    "pktsize_2": 12500,
+    "cbr_period_2": 0.5,
+    "pktsize_2": 512,
     "cbr_period_3": 60,
     "pktsize_3": 64,
     "expire_time": 10,
@@ -30,10 +37,23 @@ default_config = {
     "range_based_distance": 0,
     "campaign_path": "",
     "epoch": 0,
-    "agent_type": "dsgsarsa",
+    "agent_type": "dsgqlearning",
 }
 
 folder_base_name = "campaign"
+
+def load_config(yaml_path: Path = Path("runner_config.yaml")) -> dict:
+
+    config = fallback_config.copy()
+    if yaml_path.exists():
+        with open(yaml_path, "r", encoding="utf-8") as f:
+            loaded = yaml.safe_load(f)
+        if isinstance(loaded, dict):
+            config.update(loaded)
+    else:
+        print(f"Warning: {yaml_path} not found. Using fallback defaults.")
+    return config
+
 
 def run(rng_seed=None, resume=False):
 
@@ -41,23 +61,24 @@ def run(rng_seed=None, resume=False):
     evaluate_counter_start = 0
 
     # Training and evaluation epochs
-    training_epochs = 20
-    evaluation_period = 4
-    evaluation_epochs = 4
-
-    # Set the output folder path
-    out_folder = Path("out/")
-
-    config = default_config.copy()
+    training_epochs = 100
+    evaluation_period = 9
+    evaluation_epochs = 9
 
     if os.path.exists("node_0_path.csv") and os.path.exists("node_2_path.csv"):
         print("Waypoint files already exist. Skipping generation.")
     else:
         print("Generating waypoint files...")
-        waypoint_generator.generate_waypoints()
+        waypoints_generator.generate_waypoints()
         print("Waypoint files generated.")
 
+    # Set the output folder path
+    out_folder = Path("./out/")
+
+    config = load_config()
+
     if resume:
+
         parser = argparse.ArgumentParser(description='Resume a campaign')
         parser.add_argument('--campaign_folder', default='', type=str, help='Campaign folder')
         args = parser.parse_args()
@@ -65,7 +86,7 @@ def run(rng_seed=None, resume=False):
         campaign_folder = Path(args.campaign_folder)
         training_epochs = 2000
 
-        config = json.load(open(campaign_folder.joinpath("config.json"), "r"))
+        config = yaml.safe_load(open(campaign_folder.joinpath("config.yaml"), "r"))
         files_old = os.listdir(campaign_folder)
         max_resumable = len(files_old)//3 + 1
         processed = [0,] * max_resumable
@@ -121,30 +142,30 @@ def run(rng_seed=None, resume=False):
     else:
         evaluation_seeds = np.random.randint(0, 2**16, evaluation_epochs)
 
-    with open(campaign_folder.joinpath("config.json"), "w") as f:
-        json.dump(config, f, indent=4)
+    with open(campaign_folder.joinpath("config.yaml"), "w") as f:
+        yaml.dump(config, f)
 
-    shutil.copy(sim.base_folder.joinpath("DESERT_Addons/uwmultimodal_rl/uwmultimodal-rl.cpp"), campaign_folder.joinpath("uwmultimodal-rl.cpp"))
+    shutil.copy(sim.base_folder.joinpath("DESERT_Addons/uwmultimodal_rl/uwmultimodal-rl.cpp"), campaign_folder.joinpath("uwmulti-traffic-rl.cpp"))
 
     epsilon_func = lambda ep: 0.05 + (0.95 * np.exp(- ep / config["decaying_rate"]))
 
     assert config["agent_type"] in ["ddqn", "ppo", "dsgsarsa", "dsgqlearning"]
 
     if config["mode"] == 2:
-        results = sim.train(config,
-                            training_epochs,
-                            train_seeds,
-                            evaluation_period, 
-                            evaluation_seeds,
-                            epsilon_func, 
-                            campaign_folder,
-                            resume=resume_num,
-                            evaluate_counter_start=evaluate_counter_start)
+        sim.train(config,
+                  training_epochs,
+                  train_seeds,
+                  evaluation_period, 
+                  evaluation_seeds,
+                  epsilon_func, 
+                  campaign_folder,
+                  resume=resume_num,
+                  evaluate_counter_start=evaluate_counter_start)
     else:
-        results = sim.evaluate(config,
-                               evaluation_epochs,
-                               evaluation_seeds,
-                               campaign_folder=campaign_folder)
+        sim.evaluate(config,
+                     evaluation_epochs,
+                     evaluation_seeds,
+                     campaign_folder=campaign_folder)
 
 if __name__ == "__main__":
 
@@ -155,10 +176,9 @@ if __name__ == "__main__":
     else:
         for arg in os.sys.argv:
             if arg.startswith("--"):
-                if arg.replace("--", "") in default_config:
-                    type_arg = type(default_config[arg.replace("--", "")])
-                    default_config[arg.replace("--", "")] = type_arg (os.sys.argv[os.sys.argv.index(arg) + 1])
+                if arg.replace("--", "") in fallback_config:
+                    type_arg = type(fallback_config[arg.replace("--", "")])
+                    fallback_config[arg.replace("--", "")] = type_arg (os.sys.argv[os.sys.argv.index(arg) + 1])
                 else:
                     raise ValueError(f"Unknown argument {arg}")
         run()
-        

@@ -1,11 +1,20 @@
+# This Python script generates waypoints for two mobile nodes (AUVs) based on a specific speed profile 
+# and saves them to CSV files. The complete topology is explained at the beginning of 
+# the test_uwmultimodal_rl.tcl file. This file is automatically called by the runner.py script, 
+# which is responsible for running the simulation and generating the results. 
+# If you want to generate the waypoints manually, you can run this script directly. Also, the script optionally
+# plots the paths of the two mobile nodes in a 2D space. 
+# To show the plot, call this script directly and uncomment the plotting section at the end of the script.
+
 from matplotlib import pyplot as plt
 import pandas as pd
 import numpy as np
 
-def find_positions(agv_2=False):
+def find_positions(auv_2=False):
+
     dt = 2
-    fw_time = 3490 if agv_2 else 3500
-    slow = 3000 if agv_2 else 2000
+    fw_time = 3490 if auv_2 else 3500
+    slow = 3000 if auv_2 else 2000
     n_loops = 10
     last_position = 0
     positions = []
@@ -19,29 +28,25 @@ def find_positions(agv_2=False):
     return positions
 
 def generate_waypoints():
-    agv_0 = find_positions()
-    agv_2 = find_positions(True)
-    agv_0 = agv_0[:len(agv_2)]
-    # distance = np.array(agv_0) + np.array(agv_2)
-    # print("Optical link is usable for " + str(np.mean(distance < 20)*100) + " % of the time")
-    # plt.plot(np.arange(0,len(agv_0) * 2,2),agv_0)
-    # plt.plot(np.arange(0,len(agv_2) * 2,2),agv_2)
-    # plt.show()
+    
+    auv_0 = find_positions()
+    auv_2 = find_positions(True)
+    auv_0 = auv_0[:len(auv_2)]
 
     waypoints = pd.DataFrame({
-        "time": np.arange(0,len(agv_0) * 2,2),
-        "x": np.array(agv_0),
-        "y": np.ones(len(agv_0)),
-        "z": np.full(len(agv_0), -100.0)
+        "time": np.arange(0,len(auv_0) * 2,2),
+        "x": np.array(auv_0),
+        "y": np.ones(len(auv_0)),
+        "z": np.full(len(auv_0), -100.0)
     })
 
     waypoints.to_csv("node_0_path.csv", index=False, header=False)
 
     waypoints = pd.DataFrame({
-        "time": np.arange(0,len(agv_2) * 2,2),
-        "x": -np.array(agv_2),
-        "y": -np.ones(len(agv_2)),
-        "z": np.full(len(agv_2), -100.0)
+        "time": np.arange(0,len(auv_2) * 2,2),
+        "x": -np.array(auv_2),
+        "y": -np.ones(len(auv_2)),
+        "z": np.full(len(auv_2), -100.0)
     })
 
     waypoints.to_csv("node_2_path.csv", index=False, header=False)

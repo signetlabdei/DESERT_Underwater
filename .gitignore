@@ -2,6 +2,7 @@ DESERT_buildCopy*
 *.kdev4
 ***/.unpacked_folder
 DESERT_Addons/DESERT_Addons
+DESERT_Addons/uwmultimodal_rl/libtorch/
 DESERT_Framework/patches/
 documents/doxygen/desert_doc_1/
 *.conf
