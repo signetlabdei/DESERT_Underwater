@@ -81,7 +81,7 @@ export TCLCL_VERSION=1.20
 export TCLCL_TAR_FILE=${ROOT_DESERT}/tclcl-${TCLCL_VERSION}.tar.gz
 export TCLCL_DIR=tclcl-${TCLCL_VERSION}
 
-export NS_VERSION=2.34-sa.1
+export NS_VERSION=2.34-sa.2
 export NS_TAR_FILE=${ROOT_DESERT}/ns-2-uwsignet-${NS_VERSION}.tar.gz
 export NS_DIR=ns-2-uwsignet-${NS_VERSION}
 
