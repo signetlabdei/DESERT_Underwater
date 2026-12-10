@@ -330,13 +330,15 @@ private:
 											out of order CCS */
 
 	// Asymmetric material
-	uint8_t client_random[32]; /**< Client-generated random bytes sequence for TLS */
-	uint8_t server_random[32]; /**< Server-generated random bytes sequence for TLS */
+	uint8_t client_random[32]; /**< Client-generated random bytes sequence */
+	uint8_t server_random[32]; /**< Server-generated random bytes sequence */
 
 	std::vector<uint8_t> ecdh_premaster; /**< Derived premaster secret */
 
-	EVP_PKEY *local_ec_privkey; /**< Pointer to the ECDH private key of the local host */
-	EVP_PKEY *remote_ec_pubkey; /**< Pointer to the ECDH public key of the remote host */
+	EVP_PKEY *local_ec_privkey; /**< Pointer to the ECDH private key
+								   of the local host */
+	EVP_PKEY *remote_ec_pubkey; /**< Pointer to the ECDH public key
+								   of the remote host */
 
 	// Symmetric material
 	uint8_t client_write_key[16]; /**< Client-derived symmetric key */
@@ -347,7 +349,7 @@ private:
 	Role role; /**< Role of the  current node (client or server) */
 
 	double retransmit_timeout; /**< Flight retransmit timeout in seconds */
-	int max_retransmissions; /**< Maximum number of retransmissions before failing */
+	int max_retransmissions; /**< Number of retransmissions before failing */
 	int retransmissions_done; /**< Current number of retransmissions done */
 
 	// Info to resend the current flight

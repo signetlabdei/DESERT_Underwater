@@ -221,7 +221,8 @@ UwTls::recv(Packet *p, int idSrc)
 				symmetricDecrypt(p);
 				sendUp(p);
 			} else {
-				// The transmitting node is sending a packet but TLS is not yet estabilished
+				// The transmitting node is sending a packet
+				// but TLS is not yet estabilished
 				// Enqueue the packet until the handshake is completed
 				waiting_queue.push(p);
 			}
