@@ -4,15 +4,14 @@ from tqdm import trange
 import pandas as pd
 import numpy as np
 import tqdm
-import json
+import yaml
 
 def log_on_file(csv_path: Path, out_path: Path):
     logged = evaluate_performance_metrics(csv_path)
     logged = logged.mean()
     logged = logged.to_dict()
     with open(out_path, "w") as f:
-        json.dump(logged, f, indent=4)
-
+        yaml.safe_dump(logged, f, sort_keys=False)
 
 def evaluate_performance_metrics(csv_path):
     outs = []
@@ -33,8 +32,8 @@ def evaluate_performance_metrics(csv_path):
         avg_jitter = delay_diff.mean()
 
         agent_reliability = df.loc[df["Traffic Type"] == 3, :]
-        avg_prr = agent_reliability["Received"].mean()
-        out = {"Average Delay": avg_delay, "Average Instantaneous Throughput": average_istantaneous_throughput, "Average Jitter": avg_jitter, "Average PRR": avg_prr, "Seed": seed}
+        avg_pdr = agent_reliability["Received"].mean()
+        out = {"Average Delay": avg_delay, "Average Instantaneous Throughput": average_istantaneous_throughput, "Average Jitter": avg_jitter, "Average PDR": avg_pdr, "Seed": seed}
         outs.append(out)
     logged = pd.DataFrame(outs)
     return logged
@@ -118,7 +117,7 @@ def train(config: dict,
     train_data_path = campaign_folder.joinpath("train_data.csv")
     evaluate_data_path = campaign_folder.joinpath("evaluate_data.csv")
 
-    evaluate_counter = 0
+    evaluate_counter = evaluate_counter_start
     starting_alpha = config["alpha"]
     for epoch in trange(epochs):
         config["alpha"] = starting_alpha * (config["decaying_rate"]**epoch)
@@ -139,38 +138,35 @@ def train(config: dict,
         if epoch < resume:
             continue
         df = train_epoch(config, campaign_folder, epoch)
-        # df.to_csv(train_data_path, mode='a', header=not train_data_path.exists(), index=False) # DONEGA: uncomment if you want to save training data
-        # save_results(df, train_data_path, train=True) # DONEGA: uncomment if you want to save some training data
+        # df.to_csv(train_data_path, mode='a', header=not train_data_path.exists(), index=False) # Uncomment if you want to save training data
+        # save_results(df, train_data_path, train=True) # Uncomment if you want to save some training data
 
         if epoch % evaluate_freq == 0 and epoch != 0:
             df = evaluate_epoch(config, campaign_folder, epoch, seeds=evaluate_seeds)
             evaluate_data_path = campaign_folder.joinpath(f"evaluate_data_{evaluate_counter}.csv")
             df = save_results(df, evaluate_data_path)
-            log_on_file(evaluate_data_path, campaign_folder.joinpath(f"evaluate_data_{evaluate_counter}.json"))
+            log_on_file(evaluate_data_path, campaign_folder.joinpath(f"evaluate_data_{evaluate_counter}.yaml"))
             evaluate_counter += 1
 
     if epoch % evaluate_freq != 0:
         df = evaluate_epoch(config, campaign_folder, epoch, seeds=evaluate_seeds)
         evaluate_data_path = campaign_folder.joinpath(f"evaluate_data_{evaluate_counter}.csv")
         df = save_results(df, evaluate_data_path)
-        log_on_file(evaluate_data_path, campaign_folder.joinpath(f"evaluate_data_{evaluate_counter}.json"))
+        log_on_file(evaluate_data_path, campaign_folder.joinpath(f"evaluate_data_{evaluate_counter}.yaml"))
         evaluate_counter += 1
     return(df)
-
 
 def evaluate(config: dict,
              epochs: int,
              evaluation_seeds: np.ndarray,
              campaign_folder: Path):
     """Trains the simulation using a dictionary."""
-    evaluate_data_path = campaign_folder.joinpath("evaluate_data.csv")
+    evaluate_data_path = campaign_folder.joinpath("evaluate_data_0.csv")
     config["first_run"] = 1
     df = evaluate_epoch(config, campaign_folder, 0, evaluation_seeds)
     df.sort_values("Timestamp/Action Time", inplace = True)
     df = save_results(df, evaluate_data_path)
-    log_on_file(evaluate_data_path, campaign_folder.joinpath(f"evaluate_data_0.json"))
-    
-
+    log_on_file(evaluate_data_path, campaign_folder.joinpath(f"evaluate_data_0.yaml"))
 
 def save_results(results: pd.DataFrame, filename: str, train = False):
     """Saves partial results to a file."""
@@ -202,9 +198,7 @@ def save_results(results: pd.DataFrame, filename: str, train = False):
                                "Packet_uid/Packet_uid":"Packet UID",
                                "Timestamp/Rx Time":"Rx Time"}, inplace=True)
     
-    received_bool = partial_df["Received"] == 1
-    
-    partial_df.loc[:, "Received"] = received_bool.astype(bool)
+    partial_df["Received"] = (partial_df["Received"] == 1).astype(bool)
     
     if not Path(filename).exists():
         partial_df.to_csv(filename, mode='w', header=True, index=False)

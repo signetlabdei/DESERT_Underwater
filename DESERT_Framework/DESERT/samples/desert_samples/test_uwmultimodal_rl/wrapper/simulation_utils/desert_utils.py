@@ -53,16 +53,23 @@ def run_simulation(command:str, config) -> str:
     if not os.path.isfile(log_file_path):
         raise Exception("Diverging solution " + log_file_path + " not found")
 
-    log_files = os.listdir(f"{config["campaign_path"]}/logs/")
+    log_files = os.listdir(f"{config['campaign_path']}/logs/")
     dfs = []
     for f in log_files:
-        path = f"{config["campaign_path"]}/logs/{f}"
+        path = f"{config['campaign_path']}/logs/{f}"
         df = pd.read_csv(path)
+        Path(path).unlink()
+        if df.empty:
+            continue
         df["Sender"] = int(f.split("_")[2])
-        df["Receiver"] =  int(f.split("_")[3])
+        df["Receiver"] = int(f.split("_")[3])
         df["Traffic Type"] = int(f.split("_")[4].removesuffix(".csv"))
-        df.sort_values("Timestamp/Action Time", inplace = True)
+        df.sort_values("Timestamp/Action Time", inplace=True)
         df["step"] = np.arange(len(df.index))
         dfs.append(df)
-        Path(path).unlink()
-    return pd.concat(dfs)
+
+    if not dfs:
+        raise Exception("Diverging solution, no packet sent or received")
+
+    df = pd.concat(dfs, ignore_index=True)
+    return df
