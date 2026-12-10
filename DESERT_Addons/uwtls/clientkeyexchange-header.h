@@ -50,14 +50,20 @@ extern packet_t PT_CLIENTKEYEXCHANGE; /**< CLIENTKEYEXCHANGE packet type */
  * Content header of the client key exchange layer
  */
 typedef struct hdr_clientkeyexchange {
-    uint16_t encrypted_premaster_len;
-    uint8_t encrypted_premaster[256];
-    
-    static int offset_;
-    inline static int& offset() { return offset_; }
-    inline static hdr_clientkeyexchange* access(const Packet* p) {
-        return (hdr_clientkeyexchange*) p->access(offset_);
-    }
+	uint16_t encrypted_premaster_len;
+	uint8_t encrypted_premaster[256];
+
+	static int offset_;
+	inline static int &
+	offset()
+	{
+		return offset_;
+	}
+	inline static hdr_clientkeyexchange *
+	access(const Packet *p)
+	{
+		return (hdr_clientkeyexchange *) p->access(offset_);
+	}
 } hdr_clientkeyexchange;
 
 #endif // UWTLS_CKE_H

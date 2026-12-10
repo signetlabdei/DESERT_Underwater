@@ -30,7 +30,8 @@
  * @file tls-prf.h
  * @author Davide Costa
  * \version 1.0.0
- * \brief  Header of the class responsible for some SSL key derivation functions.
+ * \brief  Header of the class responsible for some SSL key derivation
+ * functions.
  */
 
 #ifndef UWTLS_PRF_H
@@ -43,9 +44,15 @@
 #include <openssl/evp.h>
 #include <openssl/kdf.h>
 
-namespace key_derivation {
+namespace key_derivation
+{
 
-enum DerivationResult { OK = 0, PRF_ERROR = -1, PREMASTER_ERROR = -2, RANDOMS_ERROR = -3 };
+enum DerivationResult {
+	OK = 0,
+	PRF_ERROR = -1,
+	PREMASTER_ERROR = -2,
+	RANDOMS_ERROR = -3
+};
 
 /**
  * Derives the TLS 1.2 key block.
@@ -72,12 +79,10 @@ enum DerivationResult { OK = 0, PRF_ERROR = -1, PREMASTER_ERROR = -2, RANDOMS_ER
  *
  * @returns Result of the OpenSSL key block derivation.
  */
-DerivationResult derive_tls12_key_block(std::vector<uint8_t>& key_block,
-                                        const uint8_t premaster[48],
-                                        std::size_t premaster_len,
-                                        const uint8_t client_random[32],
-                                        const uint8_t server_random[32],
-                                        std::size_t out_len);
+DerivationResult derive_tls12_key_block(std::vector<uint8_t> &key_block,
+		const uint8_t premaster[48], std::size_t premaster_len,
+		const uint8_t client_random[32], const uint8_t server_random[32],
+		std::size_t out_len);
 
 } // namespace key_derivation
 

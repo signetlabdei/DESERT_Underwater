@@ -50,13 +50,19 @@ extern packet_t PT_HANDSHAKE; /**< HANDSHAKE packet type */
  * Content header of the TLS record layer
  */
 typedef struct hdr_handshake {
-	uint8_t type;		// 1=ClientHello, 2=ServerHello, 11=Certificate
-	uint8_t length[3];	// Handshake message body length
-	
+	uint8_t type; // 1=ClientHello, 2=ServerHello, 11=Certificate
+	uint8_t length[3]; // Handshake message body length
+
 	static int offset_;
-	inline static int& offset() { return offset_; }
-	inline static hdr_handshake* access(const Packet* p) {
-		return (hdr_handshake*) p->access(offset_);
+	inline static int &
+	offset()
+	{
+		return offset_;
+	}
+	inline static hdr_handshake *
+	access(const Packet *p)
+	{
+		return (hdr_handshake *) p->access(offset_);
 	}
 } hdr_handshake;
 

@@ -1,6 +1,7 @@
 #include "tls-prf.h"
 
-namespace key_derivation {
+namespace key_derivation
+{
 
 /**
  * Derives TLS 1.2 PRF output using OpenSSL EVP_PKEY_TLS1_PRF.
@@ -18,16 +19,11 @@ namespace key_derivation {
  *
  * @returns Result of the OpenSSL PRF derivation.
  */
-static DerivationResult derive_tls12_prf(std::vector<uint8_t>& out,
-                                         const uint8_t* secret,
-                                         std::size_t secret_len,
-                                         const uint8_t* label,
-                                         std::size_t label_len,
-                                         const uint8_t* seed1,
-                                         std::size_t seed1_len,
-                                         const uint8_t* seed2,
-                                         std::size_t seed2_len,
-                                         std::size_t out_len)
+static DerivationResult
+derive_tls12_prf(std::vector<uint8_t> &out, const uint8_t *secret,
+		std::size_t secret_len, const uint8_t *label, std::size_t label_len,
+		const uint8_t *seed1, std::size_t seed1_len, const uint8_t *seed2,
+		std::size_t seed2_len, std::size_t out_len)
 {
 	if (secret == nullptr || secret_len == 0) {
 		// Invalid PRF secret
@@ -37,7 +33,8 @@ static DerivationResult derive_tls12_prf(std::vector<uint8_t>& out,
 		// Invalid PRF label
 		return DerivationResult::PRF_ERROR;
 	}
-	if (seed1 == nullptr || seed1_len == 0 || seed2 == nullptr || seed2_len == 0) {
+	if (seed1 == nullptr || seed1_len == 0 || seed2 == nullptr ||
+			seed2_len == 0) {
 		// Invalid PRF seed
 		return DerivationResult::PRF_ERROR;
 	}
@@ -46,7 +43,7 @@ static DerivationResult derive_tls12_prf(std::vector<uint8_t>& out,
 		return DerivationResult::PRF_ERROR;
 	}
 
-	EVP_PKEY_CTX* pctx = EVP_PKEY_CTX_new_id(EVP_PKEY_TLS1_PRF, nullptr);
+	EVP_PKEY_CTX *pctx = EVP_PKEY_CTX_new_id(EVP_PKEY_TLS1_PRF, nullptr);
 	if (pctx == nullptr) {
 		// EVP_PKEY_CTX_new_id failed
 		return DerivationResult::PRF_ERROR;
@@ -65,36 +62,28 @@ static DerivationResult derive_tls12_prf(std::vector<uint8_t>& out,
 	}
 
 	if (EVP_PKEY_CTX_set1_tls1_prf_secret(
-			pctx,
-			secret,
-			static_cast<int>(secret_len)) <= 0) {
+				pctx, secret, static_cast<int>(secret_len)) <= 0) {
 		// EVP_PKEY_CTX_set1_tls1_prf_secret failed
 		EVP_PKEY_CTX_free(pctx);
 		return DerivationResult::PRF_ERROR;
 	}
 
 	if (EVP_PKEY_CTX_add1_tls1_prf_seed(
-			pctx,
-			label,
-			static_cast<int>(label_len)) <= 0) {
+				pctx, label, static_cast<int>(label_len)) <= 0) {
 		// EVP_PKEY_CTX_add1_tls1_prf_seed label failed
 		EVP_PKEY_CTX_free(pctx);
 		return DerivationResult::PRF_ERROR;
 	}
 
 	if (EVP_PKEY_CTX_add1_tls1_prf_seed(
-			pctx,
-			seed1,
-			static_cast<int>(seed1_len)) <= 0) {
+				pctx, seed1, static_cast<int>(seed1_len)) <= 0) {
 		// EVP_PKEY_CTX_add1_tls1_prf_seed seed1 failed
 		EVP_PKEY_CTX_free(pctx);
 		return DerivationResult::PRF_ERROR;
 	}
 
 	if (EVP_PKEY_CTX_add1_tls1_prf_seed(
-			pctx,
-			seed2,
-			static_cast<int>(seed2_len)) <= 0) {
+				pctx, seed2, static_cast<int>(seed2_len)) <= 0) {
 		// EVP_PKEY_CTX_add1_tls1_prf_seed seed2 failed
 		EVP_PKEY_CTX_free(pctx);
 		return DerivationResult::PRF_ERROR;
@@ -120,12 +109,11 @@ static DerivationResult derive_tls12_prf(std::vector<uint8_t>& out,
 	return DerivationResult::OK;
 }
 
-DerivationResult derive_tls12_key_block(std::vector<uint8_t>& key_block,
-                                        const uint8_t premaster[48],
-                                        std::size_t premaster_len,
-                                        const uint8_t client_random[32],
-                                        const uint8_t server_random[32],
-                                        std::size_t out_len)
+DerivationResult
+derive_tls12_key_block(std::vector<uint8_t> &key_block,
+		const uint8_t premaster[48], std::size_t premaster_len,
+		const uint8_t client_random[32], const uint8_t server_random[32],
+		std::size_t out_len)
 {
 	static const char master_label[] = "master secret";
 	static const char keyexp_label[] = "key expansion";
@@ -141,30 +129,30 @@ DerivationResult derive_tls12_key_block(std::vector<uint8_t>& key_block,
 	std::vector<uint8_t> master_secret;
 
 	result = derive_tls12_prf(master_secret,
-	                          premaster,
-	                          premaster_len,
-	                          reinterpret_cast<const uint8_t*>(master_label),
-	                          sizeof(master_label) - 1,
-	                          client_random,
-	                          32,
-	                          server_random,
-	                          32,
-	                          48);
+			premaster,
+			premaster_len,
+			reinterpret_cast<const uint8_t *>(master_label),
+			sizeof(master_label) - 1,
+			client_random,
+			32,
+			server_random,
+			32,
+			48);
 
 	if (result != DerivationResult::OK) {
 		return result;
 	}
 
 	result = derive_tls12_prf(key_block,
-	                          master_secret.data(),
-	                          master_secret.size(),
-	                          reinterpret_cast<const uint8_t*>(keyexp_label),
-	                          sizeof(keyexp_label) - 1,
-	                          server_random,
-	                          32,
-	                          client_random,
-	                          32,
-	                          out_len);
+			master_secret.data(),
+			master_secret.size(),
+			reinterpret_cast<const uint8_t *>(keyexp_label),
+			sizeof(keyexp_label) - 1,
+			server_random,
+			32,
+			client_random,
+			32,
+			out_len);
 
 	return result;
 }

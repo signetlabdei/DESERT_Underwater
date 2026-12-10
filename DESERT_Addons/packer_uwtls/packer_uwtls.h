@@ -37,20 +37,19 @@
 
 #include "packer.h"
 
-#include "tls-record-header.h"
-#include "handshake-header.h"
-#include "clienthello-header.h"
-#include "serverhello-header.h"
-#include "clientkeyexchange-header.h"
 #include "changecipherspec-header.h"
+#include "clienthello-header.h"
+#include "clientkeyexchange-header.h"
+#include "handshake-header.h"
+#include "serverhello-header.h"
+#include "tls-record-header.h"
 
-#define TLS_HANDSHAKE         22
-#define TLS_CHANGECIPHERSPEC  20
+#define TLS_HANDSHAKE 22
+#define TLS_CHANGECIPHERSPEC 20
 
-#define CLIENT_HELLO          1
-#define SERVER_HELLO          2
-#define CLIENT_KEY_EXCHANGE   16
-
+#define CLIENT_HELLO 1
+#define SERVER_HELLO 2
+#define CLIENT_KEY_EXCHANGE 16
 
 /**
  * Class to map a ns2 mac header into a bit stream, and vice-versa.
@@ -72,7 +71,7 @@ public:
 
 private:
 	/**
-	 * Init the packer for uwtls protocol
+	 *  Init the packer for uwtls protocol
 	 */
 	void init();
 
@@ -140,7 +139,8 @@ private:
 	 *
 	 * @return  size_t New offset after packing the headers of the packets
 	 */
-	size_t packClientKeyExchange(Packet *p, unsigned char *buffer, size_t offset);
+	size_t packClientKeyExchange(
+			Packet *p, unsigned char *buffer, size_t offset);
 
 	/**
 	 *  Method to transform the TLS ChangeCipherSpec
@@ -151,7 +151,8 @@ private:
 	 *
 	 * @return  size_t New offset after packing the headers of the packets
 	 */
-	size_t packChangeCipherSpec(Packet *p, unsigned char *buffer, size_t offset);
+	size_t packChangeCipherSpec(
+			Packet *p, unsigned char *buffer, size_t offset);
 
 	/**
 	 *  Method responsible to take the informations from the received buffer and
@@ -218,7 +219,8 @@ private:
 	 *
 	 * @return  size_t New offset after unpacking the headers
 	 */
-	size_t unpackClientKeyExchange(unsigned char *buffer, size_t offset, Packet *p);
+	size_t unpackClientKeyExchange(
+			unsigned char *buffer, size_t offset, Packet *p);
 
 	/**
 	 *  Method to get back the TLS ChangeCipherSpec
@@ -229,16 +231,18 @@ private:
 	 *
 	 * @return  size_t New offset after unpacking the headers
 	 */
-	size_t unpackChangeCipherSpec(unsigned char *buffer, size_t offset, Packet *p);
+	size_t unpackChangeCipherSpec(
+			unsigned char *buffer, size_t offset, Packet *p);
 
 	/**
-	 * Method used for debug purposes. It prints the number of bits for each
-	 * header serialized
+	 *  Method used for debug purposes. It prints the number of bits for each
+	 *  header serialized
 	 */
 	void printMyHdrMap();
 
 	/**
-	 *  Method used for debug purposes. It prints the value of the headers of a packet
+	 *  Method used for debug purposes. It prints the value of the headers of a
+	 *  packet
 	 *
 	 * @param Pointer of the packet
 	 */

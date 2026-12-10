@@ -30,7 +30,8 @@
  * @file uwtls-module.cpp
  * @author Davide Costa
  * \version 1.0.0
- * \brief  Implementation of the class responsible for the Transport Layer Security.
+ * \brief  Implementation of the class responsible for the Transport Layer
+ * Security.
  */
 
 #include "uwtls-module.h"
@@ -52,7 +53,8 @@ static class UwTlsHandshakeHdrClass : public PacketHeaderClass
 {
 public:
 	UwTlsHandshakeHdrClass()
-		: PacketHeaderClass("PacketHeader/UWTLSHandshake", sizeof(hdr_handshake))
+		: PacketHeaderClass(
+				  "PacketHeader/UWTLSHandshake", sizeof(hdr_handshake))
 	{
 		this->bind();
 		bind_offset(&hdr_handshake::offset_);
@@ -63,7 +65,8 @@ static class UwTlsClienthelloHdrClass : public PacketHeaderClass
 {
 public:
 	UwTlsClienthelloHdrClass()
-		: PacketHeaderClass("PacketHeader/UWTLSClienthello", sizeof(hdr_clienthello))
+		: PacketHeaderClass(
+				  "PacketHeader/UWTLSClienthello", sizeof(hdr_clienthello))
 	{
 		this->bind();
 		bind_offset(&hdr_clienthello::offset_);
@@ -74,7 +77,8 @@ static class UwTlsServerhelloHdrClass : public PacketHeaderClass
 {
 public:
 	UwTlsServerhelloHdrClass()
-		: PacketHeaderClass("PacketHeader/UWTLSServerhello", sizeof(hdr_serverhello))
+		: PacketHeaderClass(
+				  "PacketHeader/UWTLSServerhello", sizeof(hdr_serverhello))
 	{
 		this->bind();
 		bind_offset(&hdr_serverhello::offset_);
@@ -85,7 +89,8 @@ static class UwTlsClientKeyExchangeHdrClass : public PacketHeaderClass
 {
 public:
 	UwTlsClientKeyExchangeHdrClass()
-		: PacketHeaderClass("PacketHeader/UWTLSClientKeyExchange", sizeof(hdr_clientkeyexchange))
+		: PacketHeaderClass("PacketHeader/UWTLSClientKeyExchange",
+				  sizeof(hdr_clientkeyexchange))
 	{
 		this->bind();
 		bind_offset(&hdr_clientkeyexchange::offset_);
@@ -96,7 +101,8 @@ static class UwTlsChangeCipherSpecHdrClass : public PacketHeaderClass
 {
 public:
 	UwTlsChangeCipherSpecHdrClass()
-		: PacketHeaderClass("PacketHeader/UWTLSChangeCipherSpec", sizeof(hdr_changecipherspec))
+		: PacketHeaderClass("PacketHeader/UWTLSChangeCipherSpec",
+				  sizeof(hdr_changecipherspec))
 	{
 		this->bind();
 		bind_offset(&hdr_changecipherspec::offset_);
@@ -119,13 +125,11 @@ public:
 	}
 } class_module_uwtls;
 
-
 void
 UwTlsRetransmissionTimer::expire(Event *e)
 {
 	module_->sendCurrentFlight();
 }
-
 
 UwTls::UwTls()
 	: state(HandshakeState::NOT_INITIALIZED)
@@ -164,21 +168,21 @@ UwTls::command(int argc, const char *const *argv)
 	if (argc == 3) {
 		if (strcasecmp(argv[1], "loadPrivateKey") == 0) {
 			local_ec_privkey = loadPrivateKeyFromPemFile(argv[2]);
-			
+
 			if (local_ec_privkey == nullptr) {
 				tcl.result("Failed to load private key");
 				return TCL_ERROR;
 			}
-			
+
 			return TCL_OK;
 		} else if (strcasecmp(argv[1], "loadPublicKey") == 0) {
 			remote_ec_pubkey = loadPublicKeyFromPemFile(argv[2]);
-			
+
 			if (remote_ec_pubkey == nullptr) {
 				tcl.result("Failed to load public key");
 				return TCL_ERROR;
 			}
-			
+
 			return TCL_OK;
 		}
 	}
@@ -201,13 +205,13 @@ UwTls::recv(Packet *p, int idSrc)
 	hdr_cmn *cmn = HDR_CMN(p);
 	hdr_uwudp *uwudp = HDR_UWUDP(p);
 	hdr_uwip *uwiph = HDR_UWIP(p);
-	
+
 	if (!cmn->error()) {
 		if (cmn->direction() == hdr_cmn::UP) {
 			if (cmn->ptype() == PT_TLS_RECORD) {
 				// https://datatracker.ietf.org/doc/html/rfc5246#page-36
 				// https://datatracker.ietf.org/doc/html/rfc5288#section-3
-				
+
 				handleRecord(p);
 			} else if (state == HandshakeState::ESTABLISHED) {
 				if (role == Role::SERVER) {
@@ -228,7 +232,9 @@ UwTls::recv(Packet *p, int idSrc)
 				// CLIENT
 				role = Role::CLIENT;
 				state = HandshakeState::WAIT_SERVER_HELLO;
-				sendRepeatedMessage(&UwTls::sendClientHello, uwudp->dport(), uwiph->daddr());
+				sendRepeatedMessage(&UwTls::sendClientHello,
+						uwudp->dport(),
+						uwiph->daddr());
 			} else if (state == HandshakeState::ESTABLISHED) {
 				symmetricEncrypt(p);
 				sendDown(p);
@@ -270,7 +276,7 @@ void
 UwTls::handleRecord(Packet *p)
 {
 	hdr_tls_record *tr = HDR_TLS_RECORD(p);
-	
+
 	switch (tr->contentType) {
 		case TLS_HANDSHAKE:
 			handleHandshake(p);
@@ -291,36 +297,38 @@ UwTls::handleHandshake(Packet *p)
 {
 	hdr_uwudp *uwudp = HDR_UWUDP(p);
 	hdr_uwip *uwiph = HDR_UWIP(p);
-	
+
 	hdr_handshake *hh = HDR_HANDSHAKE(p);
-	
+
 	switch (hh->type) {
 		case (CLIENT_HELLO):
 			// SERVER
 			if (flight_active) {
 				printOnLog(Logger::LogLevel::ERROR,
 						"UWTLS",
-						"handleHandshake::A sender was running while a ClientHello was received. Ignoring...");
+						"handleHandshake::A sender was running while a "
+						"ClientHello was received. Ignoring...");
 				break;
 			}
-			
+
 			printOnLog(Logger::LogLevel::INFO,
 					"UWTLS",
 					"handleHandshake::Received ClientHello");
-			
+
 			role = Role::SERVER;
 			interpretClientHello(p);
 			state = HandshakeState::WAIT_CLIENT_KEY_EXCHANGE;
-			
-			sendRepeatedMessage(&UwTls::sendServerHello, uwudp->sport(), uwiph->saddr());
-			
+
+			sendRepeatedMessage(
+					&UwTls::sendServerHello, uwudp->sport(), uwiph->saddr());
+
 			break;
 		case (SERVER_HELLO):
 			// CLIENT
 			printOnLog(Logger::LogLevel::INFO,
 					"UWTLS",
 					"handleHandshake::Received ServerHello");
-			
+
 			interpretServerHello(p);
 			if (role == Role::CLIENT) {
 				// Flight C1 was "ACKed" by S1
@@ -328,37 +336,39 @@ UwTls::handleHandshake(Packet *p)
 			} else {
 				break;
 			}
-			
+
 			state = HandshakeState::WAIT_CHANGE_CIPHER_SPEC;
-			
+
 			// Start flight C2: ClientKeyExchange + ChangeCipherSpec
-			sendRepeatedMessage(&UwTls::sendFlightC2, uwudp->sport(), uwiph->saddr());
-			
+			sendRepeatedMessage(
+					&UwTls::sendFlightC2, uwudp->sport(), uwiph->saddr());
+
 			break;
 		case (CLIENT_KEY_EXCHANGE):
 			// SERVER
 			printOnLog(Logger::LogLevel::INFO,
 					"UWTLS",
 					"handleHandshake::Received ClientKeyExchange");
-			
+
 			if (role == Role::SERVER) {
 				// Flight S1 was "ACKed" by C2
 				stopRepeatedMessage();
 			} else {
 				break;
 			}
-			
+
 			state = HandshakeState::WAIT_CHANGE_CIPHER_SPEC;
 			interpretClientKeyExchange(p);
-			
+
 			if (buffered_change_cipher_spec) {
 				printOnLog(Logger::LogLevel::INFO,
 						"UWTLS",
-						"handleHandshake::A premaure ChangeCipherSpec was buffered, applying it");
+						"handleHandshake::A premaure ChangeCipherSpec was "
+						"buffered, applying it");
 				handleChangeCipherSpec(*buffered_change_cipher_spec);
 				buffered_change_cipher_spec.reset();
 			}
-			
+
 			break;
 		default:
 			printOnLog(Logger::LogLevel::ERROR,
@@ -373,30 +383,35 @@ UwTls::handleChangeCipherSpec(Packet *p)
 {
 	hdr_uwudp *uwudp = HDR_UWUDP(p);
 	hdr_uwip *uwiph = HDR_UWIP(p);
-	
+
 	if (state == HandshakeState::WAIT_CHANGE_CIPHER_SPEC) {
 		printOnLog(Logger::LogLevel::INFO,
 				"UWTLS",
-				"handleChangeCipherSpec::Received ChangeCipherSpec at correct time");
-			
+				"handleChangeCipherSpec::Received ChangeCipherSpec at correct "
+				"time");
+
 		if (role == Role::SERVER) {
 			// Flight S2: ChangeCipherSpec only
-			sendRepeatedMessage(&UwTls::sendChangeCipherSpec, uwudp->sport(), uwiph->saddr());
+			sendRepeatedMessage(&UwTls::sendChangeCipherSpec,
+					uwudp->sport(),
+					uwiph->saddr());
 		} else if (role == Role::CLIENT) {
 			// Flight C2 was "ACKed" by S2
 			stopRepeatedMessage();
 		}
-		
+
 		applyChangeCipherSpec(p);
 	} else if (state == HandshakeState::WAIT_CLIENT_KEY_EXCHANGE) {
 		printOnLog(Logger::LogLevel::INFO,
 				"UWTLS",
-				"handleChangeCipherSpec::Received an early ChangeCipherSpec, bufferizing it");
+				"handleChangeCipherSpec::Received an early ChangeCipherSpec, "
+				"bufferizing it");
 		buffered_change_cipher_spec = p;
 	} else {
 		printOnLog(Logger::LogLevel::ERROR,
 				"UWTLS",
-				"handleChangeCipherSpec::Received an out of order ChangeCipherSpec, ignoring");
+				"handleChangeCipherSpec::Received an out of order "
+				"ChangeCipherSpec, ignoring");
 	}
 }
 
@@ -404,7 +419,7 @@ void
 UwTls::applyChangeCipherSpec(Packet *p)
 {
 	hdr_changecipherspec *ccs = HDR_CHANGECIPHERSPEC(p);
-	
+
 	if (ccs->type != 0x01) {
 		printOnLog(Logger::LogLevel::ERROR,
 				"UWTLS",
@@ -412,7 +427,6 @@ UwTls::applyChangeCipherSpec(Packet *p)
 		state = HandshakeState::NOT_INITIALIZED;
 		return;
 	}
-	
 
 	if (ecdh_premaster.size() == 0) {
 		printOnLog(Logger::LogLevel::ERROR,
@@ -442,7 +456,13 @@ UwTls::applyChangeCipherSpec(Packet *p)
 
 	std::vector<uint8_t> key_block;
 
-	key_derivation::DerivationResult key_result = key_derivation::derive_tls12_key_block(key_block, ecdh_premaster.data(), ecdh_premaster.size(), client_random, server_random, 40);
+	key_derivation::DerivationResult key_result =
+			key_derivation::derive_tls12_key_block(key_block,
+					ecdh_premaster.data(),
+					ecdh_premaster.size(),
+					client_random,
+					server_random,
+					40);
 
 	if (key_result != key_derivation::DerivationResult::OK) {
 		printOnLog(Logger::LogLevel::ERROR,
@@ -463,17 +483,17 @@ UwTls::applyChangeCipherSpec(Packet *p)
 	// Layout TLS 1.2 AEAD GCM
 	memcpy(client_write_key, key_block.data() + 0, 16);
 	memcpy(server_write_key, key_block.data() + 16, 16);
-	memcpy(client_write_iv,  key_block.data() + 32, 4);
-	memcpy(server_write_iv,  key_block.data() + 36, 4);
-	
+	memcpy(client_write_iv, key_block.data() + 32, 4);
+	memcpy(server_write_iv, key_block.data() + 36, 4);
+
 	state = HandshakeState::ESTABLISHED;
-	
+
 	printOnLog(Logger::LogLevel::INFO,
 			"UWTLS",
 			"applyChangeCipherSpec::Switching to encrypted mode");
-	
+
 	// Expect Finished message next (already encrypted)
-	
+
 	sendBufferedPackets();
 }
 
@@ -493,10 +513,10 @@ UwTls::symmetricEncrypt(Packet *p)
 	}
 
 	const unsigned char *key =
-		(role == Role::CLIENT) ? client_write_key : server_write_key;
+			(role == Role::CLIENT) ? client_write_key : server_write_key;
 
 	const unsigned char *implicit_iv =
-		(role == Role::CLIENT) ? client_write_iv : server_write_iv;
+			(role == Role::CLIENT) ? client_write_iv : server_write_iv;
 
 	unsigned char nonce_explicit[8];
 	unsigned char nonce[12];
@@ -510,9 +530,9 @@ UwTls::symmetricEncrypt(Packet *p)
 	memcpy(nonce + 4, nonce_explicit, 8);
 
 	memset(aad, 0, sizeof(aad));
-	memcpy(aad, nonce_explicit, 8);		// sequence number
-	aad[8]  = 23;				// application_data
-	aad[9]  = 0x03;				// TLS 1.2
+	memcpy(aad, nonce_explicit, 8); // sequence number
+	aad[8] = 23; // application_data
+	aad[9] = 0x03; // TLS 1.2
 	aad[10] = 0x03;
 	aad[11] = static_cast<unsigned char>((plaintext_len >> 8) & 0xFF);
 	aad[12] = static_cast<unsigned char>(plaintext_len & 0xFF);
@@ -534,13 +554,24 @@ UwTls::symmetricEncrypt(Packet *p)
 	int ciphertext_len = 0;
 	bool ok = true;
 
-	ok = ok && (EVP_EncryptInit_ex(ctx, EVP_aes_128_gcm(), nullptr, nullptr, nullptr) == 1);
-	ok = ok && (EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_IVLEN, 12, nullptr) == 1);
+	ok = ok &&
+			(EVP_EncryptInit_ex(
+					 ctx, EVP_aes_128_gcm(), nullptr, nullptr, nullptr) == 1);
+	ok = ok &&
+			(EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_IVLEN, 12, nullptr) ==
+					1);
 	ok = ok && (EVP_EncryptInit_ex(ctx, nullptr, nullptr, key, nonce) == 1);
 	ok = ok && (EVP_EncryptUpdate(ctx, nullptr, &len, aad, sizeof(aad)) == 1);
-	ok = ok && (EVP_EncryptUpdate(ctx, ciphertext.data(), &len, plaintext.data(), plaintext_len) == 1);
+	ok = ok &&
+			(EVP_EncryptUpdate(ctx,
+					 ciphertext.data(),
+					 &len,
+					 plaintext.data(),
+					 plaintext_len) == 1);
 	ciphertext_len = len;
-	ok = ok && (EVP_EncryptFinal_ex(ctx, ciphertext.data() + ciphertext_len, &len) == 1);
+	ok = ok &&
+			(EVP_EncryptFinal_ex(
+					 ctx, ciphertext.data() + ciphertext_len, &len) == 1);
 	ciphertext_len += len;
 	ok = ok && (EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_GET_TAG, 16, tag) == 1);
 
@@ -554,16 +585,17 @@ UwTls::symmetricEncrypt(Packet *p)
 	}
 
 	const int protected_len = app->payload_size() + 16;
-	
+
 	memcpy(app->payload_msg, ciphertext.data(), ciphertext_len);
 	memcpy(app->payload_msg + ciphertext_len, tag, 16);
 
 	app->payload_size_ = protected_len;
-	
+
 	printOnLog(Logger::LogLevel::INFO,
 			"UWTLS",
 			"symmetricEncrypt::Protected payload size updated from " +
-			std::to_string(plaintext_len) + " to " + std::to_string(protected_len));
+					std::to_string(plaintext_len) + " to " +
+					std::to_string(protected_len));
 }
 
 void
@@ -584,10 +616,10 @@ UwTls::symmetricDecrypt(Packet *p)
 	const uint64_t seq_num = app->sn();
 
 	const unsigned char *key =
-		(role == Role::CLIENT) ? server_write_key : client_write_key;
+			(role == Role::CLIENT) ? server_write_key : client_write_key;
 
 	const unsigned char *implicit_iv =
-		(role == Role::CLIENT) ? server_write_iv : client_write_iv;
+			(role == Role::CLIENT) ? server_write_iv : client_write_iv;
 
 	unsigned char nonce_explicit[8];
 	unsigned char nonce[12];
@@ -601,9 +633,9 @@ UwTls::symmetricDecrypt(Packet *p)
 	memcpy(nonce + 4, nonce_explicit, 8);
 
 	memset(aad, 0, sizeof(aad));
-	memcpy(aad, nonce_explicit, 8);		// sequence number
-	aad[8]  = 23;				// application_data
-	aad[9]  = 0x03;				// TLS 1.2
+	memcpy(aad, nonce_explicit, 8); // sequence number
+	aad[8] = 23; // application_data
+	aad[9] = 0x03; // TLS 1.2
 	aad[10] = 0x03;
 	aad[11] = static_cast<unsigned char>((ciphertext_len >> 8) & 0xFF);
 	aad[12] = static_cast<unsigned char>(ciphertext_len & 0xFF);
@@ -626,15 +658,25 @@ UwTls::symmetricDecrypt(Packet *p)
 	int plaintext_len = 0;
 	bool ok = true;
 
-	ok = ok && (EVP_DecryptInit_ex(ctx, EVP_aes_128_gcm(), nullptr, nullptr, nullptr) == 1);
-	ok = ok && (EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_IVLEN, 12, nullptr) == 1);
+	ok = ok &&
+			(EVP_DecryptInit_ex(
+					 ctx, EVP_aes_128_gcm(), nullptr, nullptr, nullptr) == 1);
+	ok = ok &&
+			(EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_IVLEN, 12, nullptr) ==
+					1);
 	ok = ok && (EVP_DecryptInit_ex(ctx, nullptr, nullptr, key, nonce) == 1);
 	ok = ok && (EVP_DecryptUpdate(ctx, nullptr, &len, aad, sizeof(aad)) == 1);
-	ok = ok && (EVP_DecryptUpdate(ctx, plaintext.data(), &len, ciphertext.data(), ciphertext_len) == 1);
+	ok = ok &&
+			(EVP_DecryptUpdate(ctx,
+					 plaintext.data(),
+					 &len,
+					 ciphertext.data(),
+					 ciphertext_len) == 1);
 	plaintext_len = len;
 	ok = ok && (EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_TAG, 16, tag) == 1);
 
-	int final_ok = EVP_DecryptFinal_ex(ctx, plaintext.data() + plaintext_len, &len);
+	int final_ok =
+			EVP_DecryptFinal_ex(ctx, plaintext.data() + plaintext_len, &len);
 	plaintext_len += len;
 
 	EVP_CIPHER_CTX_free(ctx);
@@ -653,17 +695,18 @@ UwTls::symmetricDecrypt(Packet *p)
 	printOnLog(Logger::LogLevel::INFO,
 			"UWTLS",
 			"symmetricDecrypt::Recovered plaintext size updated from " +
-			std::to_string(protected_len) + " to " + std::to_string(plaintext_len));
+					std::to_string(protected_len) + " to " +
+					std::to_string(plaintext_len));
 }
 
 bool
 UwTls::randomBytes(uint8_t *data, size_t size)
 {
 	uint8_t random_value = 0;
-	ifstream urandom("/dev/urandom", ios::in|ios::binary);
+	ifstream urandom("/dev/urandom", ios::in | ios::binary);
 	if (urandom) {
-		for (size_t i=0; i < size; i++) {
-			urandom.read(reinterpret_cast<char*>(&random_value), 1);
+		for (size_t i = 0; i < size; i++) {
+			urandom.read(reinterpret_cast<char *>(&random_value), 1);
 			if (urandom) {
 				data[i] = random_value;
 			} else {
@@ -674,17 +717,18 @@ UwTls::randomBytes(uint8_t *data, size_t size)
 	} else {
 		return false;
 	}
-	
+
 	return true;
 }
 
 void
-UwTls::sendRepeatedMessage(void (UwTls::*func)(int, uint8_t), int portnum, uint8_t ipaddr)
+UwTls::sendRepeatedMessage(
+		void (UwTls::*func)(int, uint8_t), int portnum, uint8_t ipaddr)
 {
 	flight_func = func;
 	flight_port = portnum;
 	flight_ip = ipaddr;
-	
+
 	retransmissions_done = 0;
 	current_timeout = retransmit_timeout;
 	flight_active = true;
@@ -708,8 +752,9 @@ UwTls::sendCurrentFlight()
 
 	if (retransmissions_done > max_retransmissions) {
 		printOnLog(Logger::LogLevel::ERROR,
-				   "UWTLS",
-				   "sendCurrentFlight::handshake flight max retransmissions reached, aborting");
+				"UWTLS",
+				"sendCurrentFlight::handshake flight max retransmissions "
+				"reached, aborting");
 		state = HandshakeState::ERROR;
 		flight_active = false;
 		return;
@@ -733,7 +778,7 @@ void
 UwTls::sendClientHello(int portnum, uint8_t ipaddr)
 {
 	Packet *p = Packet::alloc();
-	
+
 	hdr_cmn *cmn = HDR_CMN(p);
 	hdr_uwudp *uwudp = HDR_UWUDP(p);
 	hdr_uwip *uwiph = HDR_UWIP(p);
@@ -742,17 +787,17 @@ UwTls::sendClientHello(int portnum, uint8_t ipaddr)
 	cmn->ptype() = PT_TLS_RECORD;
 	cmn->direction() = hdr_cmn::DOWN;
 	cmn->timestamp() = NOW;
-	
+
 	uwudp->dport() = portnum;
 	uwiph->daddr() = ipaddr;
-	
+
 	hdr_tls_record *tr = HDR_TLS_RECORD(p);
 	hdr_handshake *hh = HDR_HANDSHAKE(p);
 	hdr_clienthello *ch = HDR_CLIENTHELLO(p);
-	
+
 	// TLS 1.2
 	ch->version = 0x0303;
-	
+
 	// Client random
 	if (!randomBytes(client_random, 32)) {
 		printOnLog(Logger::LogLevel::ERROR,
@@ -762,57 +807,59 @@ UwTls::sendClientHello(int portnum, uint8_t ipaddr)
 		return;
 	}
 	memcpy(ch->random, client_random, 32);
-	
+
 	// Session ID: length (empty example)
 	ch->sessionIdLen = 0;
-	
+
 	// TLS_ECDH_ECDSA_WITH_AES_128_GCM_SHA256 = 0xC02D
 	ch->cipherSuitesLen = 1;
 	ch->cipherSuites[0] = 0xC02D;
-	
+
 	// Compression Methods: length + list (null compression only)
 	ch->compressionLen = 1;
 	ch->compression[0] = 0x00;
-	
+
 	uint8_t *ext = ch->extensions;
-	uint16_t *ext16 = (uint16_t*)ext;
-	
+	uint16_t *ext16 = (uint16_t *) ext;
+
 	// RFC 7250: ONLY RawPublicKey (NO X.509)
-	*ext16++ = 19;	// Extension type 19: client_certificate_type
-	*ext16++ = 2;	// Total extension length: 2 bytes
-	ext = (uint8_t*)ext16;
-	*ext++ = 1;	// Certificate types length: 1 type
-	*ext++ = 2;	// Type 2 = RawPublicKey ONLY [RFC 7250]
-	
-	ext16 = (uint16_t*)ext;
-	
-	*ext16++ = 20;	// Extension type 20: server_certificate_type
-	*ext16++ = 2;	// Total extension length: 2 bytes
-	ext = (uint8_t*)ext16;
-	*ext++ = 1;	// Certificate types length: 1 type
-	*ext++ = 2;	// Type 2 = RawPublicKey ONLY [RFC 7250]
-	
+	*ext16++ = 19; // Extension type 19: client_certificate_type
+	*ext16++ = 2; // Total extension length: 2 bytes
+	ext = (uint8_t *) ext16;
+	*ext++ = 1; // Certificate types length: 1 type
+	*ext++ = 2; // Type 2 = RawPublicKey ONLY [RFC 7250]
+
+	ext16 = (uint16_t *) ext;
+
+	*ext16++ = 20; // Extension type 20: server_certificate_type
+	*ext16++ = 2; // Total extension length: 2 bytes
+	ext = (uint8_t *) ext16;
+	*ext++ = 1; // Certificate types length: 1 type
+	*ext++ = 2; // Type 2 = RawPublicKey ONLY [RFC 7250]
+
 	ch->extensionsLen = ext - ch->extensions;
-	
+
 	// Length calculations
-	uint32_t clientHelloLen = 2 + 32 + 1 + 0 + 2 + 2 + 1 + 1 + 2 + ch->extensionsLen;
+	uint32_t clientHelloLen =
+			2 + 32 + 1 + 0 + 2 + 2 + 1 + 1 + 2 + ch->extensionsLen;
 	hh->type = CLIENT_HELLO;
 	hh->length[0] = (clientHelloLen >> 16) & 0xFF;
 	hh->length[1] = (clientHelloLen >> 8) & 0xFF;
 	hh->length[2] = clientHelloLen & 0xFF;
-	
+
 	// Handshake
 	tr->contentType = TLS_HANDSHAKE;
 	// TLS 1.2
 	tr->version = 0x0303;
-	
+
 	tr->length = 4 + clientHelloLen;
-	
+
 	cmn->size() = 1 + 2 + 2 + tr->length;
-	
+
 	printOnLog(Logger::LogLevel::INFO,
 			"UWTLS",
-			"sendClientHello::TLS_ECDH_ECDSA_WITH_AES_128_GCM_SHA256 + RFC7250 RawPublicKey");
+			"sendClientHello::TLS_ECDH_ECDSA_WITH_AES_128_GCM_SHA256 + RFC7250 "
+			"RawPublicKey");
 	sendDown(p);
 }
 
@@ -820,7 +867,7 @@ void
 UwTls::sendServerHello(int portnum, uint8_t ipaddr)
 {
 	Packet *p = Packet::alloc();
-	
+
 	hdr_cmn *cmn = HDR_CMN(p);
 	hdr_uwudp *uwudp = HDR_UWUDP(p);
 	hdr_uwip *uwiph = HDR_UWIP(p);
@@ -829,17 +876,17 @@ UwTls::sendServerHello(int portnum, uint8_t ipaddr)
 	cmn->ptype() = PT_TLS_RECORD;
 	cmn->direction() = hdr_cmn::UP;
 	cmn->timestamp() = NOW;
-	
+
 	uwudp->dport() = portnum;
 	uwiph->daddr() = ipaddr;
-	
+
 	hdr_tls_record *tr = HDR_TLS_RECORD(p);
 	hdr_handshake *hh = HDR_HANDSHAKE(p);
 	hdr_serverhello *sh = HDR_SERVERHELLO(p);
-	
+
 	// TLS 1.2
 	sh->version = 0x0303;
-	
+
 	// Server random
 	if (!randomBytes(server_random, 32)) {
 		printOnLog(Logger::LogLevel::ERROR,
@@ -849,55 +896,57 @@ UwTls::sendServerHello(int portnum, uint8_t ipaddr)
 		return;
 	}
 	memcpy(sh->random, server_random, 32);
-	
+
 	// Session ID: length (empty example)
 	sh->sessionIdLen = 0;
-	
+
 	// Selected: TLS_ECDH_ECDSA_WITH_AES_128_GCM_SHA256
 	sh->selectedCipherSuite = 0xC02D;
-	
+
 	// Selected: null compression
 	sh->selectedCompression = 0x00;
-	
+
 	uint8_t *ext = sh->extensions;
-	uint16_t *ext16 = (uint16_t*)ext;
-	
+	uint16_t *ext16 = (uint16_t *) ext;
+
 	// RFC 7250: RawPublicKey (NO X.509)
-	*ext16++ = 19;	// Extension type 19: client_certificate_type
-	*ext16++ = 2;	// Total extension length: 2 bytes
-	ext = (uint8_t*)ext16;
-	*ext++ = 1;	// Certificate types length: 1 type
-	*ext++ = 2;	// Type 2 = RawPublicKey ONLY [RFC 7250]
-	
-	ext16 = (uint16_t*)ext;
-	
-	*ext16++ = 20;	// Extension type 20: server_certificate_type
-	*ext16++ = 2;	// Total extension length: 2 bytes
-	ext = (uint8_t*)ext16;
-	*ext++ = 1;	// Certificate types length: 1 type
-	*ext++ = 2;	// Type 2 = RawPublicKey ONLY [RFC 7250]
-	
+	*ext16++ = 19; // Extension type 19: client_certificate_type
+	*ext16++ = 2; // Total extension length: 2 bytes
+	ext = (uint8_t *) ext16;
+	*ext++ = 1; // Certificate types length: 1 type
+	*ext++ = 2; // Type 2 = RawPublicKey ONLY [RFC 7250]
+
+	ext16 = (uint16_t *) ext;
+
+	*ext16++ = 20; // Extension type 20: server_certificate_type
+	*ext16++ = 2; // Total extension length: 2 bytes
+	ext = (uint8_t *) ext16;
+	*ext++ = 1; // Certificate types length: 1 type
+	*ext++ = 2; // Type 2 = RawPublicKey ONLY [RFC 7250]
+
 	sh->extensionsLen = ext - sh->extensions;
-	
-	// Length calculations (ServerHello: version+random+session+1cipher+1comp+extensions)
+
+	// Length calculations
+	// ServerHello: version+random+session+1cipher+1comp+extensions
 	uint32_t serverHelloLen = 2 + 32 + 1 + 0 + 2 + 1 + 2 + sh->extensionsLen;
 	hh->type = SERVER_HELLO;
 	hh->length[0] = (serverHelloLen >> 16) & 0xFF;
 	hh->length[1] = (serverHelloLen >> 8) & 0xFF;
 	hh->length[2] = serverHelloLen & 0xFF;
-	
+
 	// Handshake
 	tr->contentType = TLS_HANDSHAKE;
 	// TLS 1.2
 	tr->version = 0x0303;
-	
+
 	tr->length = 4 + serverHelloLen;
-	
+
 	cmn->size() = 1 + 2 + 2 + tr->length;
-	
+
 	printOnLog(Logger::LogLevel::INFO,
 			"UWTLS",
-			"sendServerHello::TLS_ECDH_ECDSA_WITH_AES_128_GCM_SHA256 + RFC7250 RawPublicKey");
+			"sendServerHello::TLS_ECDH_ECDSA_WITH_AES_128_GCM_SHA256 + RFC7250 "
+			"RawPublicKey");
 	sendDown(p);
 }
 
@@ -905,48 +954,49 @@ void
 UwTls::sendClientKeyExchange(int portnum, uint8_t ipaddr)
 {
 	Packet *p = Packet::alloc();
-	
+
 	hdr_cmn *cmn = HDR_CMN(p);
 	hdr_uwudp *uwudp = HDR_UWUDP(p);
 	hdr_uwip *uwiph = HDR_UWIP(p);
-	
+
 	cmn->uid() = 3;
 	cmn->ptype() = PT_TLS_RECORD;
 	cmn->direction() = hdr_cmn::DOWN;
 	cmn->timestamp() = NOW;
-	
+
 	uwudp->dport() = portnum;
 	uwiph->daddr() = ipaddr;
-	
+
 	hdr_tls_record *tr = HDR_TLS_RECORD(p);
 	hdr_handshake *hh = HDR_HANDSHAKE(p);
 	// hdr_clientkeyexchange *cke = HDR_CLIENTKEYEXCHANGE(p);
-	
+
 	uint32_t ckeLen = 0;
-	
+
 	hh->type = CLIENT_KEY_EXCHANGE;
 	hh->length[0] = (ckeLen >> 16) & 0xFF;
 	hh->length[1] = (ckeLen >> 8) & 0xFF;
 	hh->length[2] = ckeLen & 0xFF;
-	
+
 	tr->contentType = TLS_HANDSHAKE;
 	tr->version = 0x0303;
 	tr->length = 4 + ckeLen;
-	
+
 	cmn->size() = 1 + 2 + 2 + tr->length;
 
 	if (!deriveStaticEcdhPremaster()) {
 		printOnLog(Logger::LogLevel::ERROR,
 				"UWTLS",
-				"sendClientKeyExchange::Static ECDH premaster derivation failed");
+				"sendClientKeyExchange::Static ECDH premaster derivation "
+				"failed");
 		state = HandshakeState::ERROR;
 		return;
 	}
-	
+
 	printOnLog(Logger::LogLevel::INFO,
 			"UWTLS",
 			"sendClientKeyExchange::Empty message sent");
-	
+
 	sendDown(p);
 }
 
@@ -957,9 +1007,9 @@ UwTls::sendChangeCipherSpec(int portnum, uint8_t ipaddr)
 		stopRepeatedMessage();
 		return;
 	}
-	
+
 	Packet *p = Packet::alloc();
-	
+
 	hdr_cmn *cmn = HDR_CMN(p);
 	hdr_uwudp *uwudp = HDR_UWUDP(p);
 	hdr_uwip *uwiph = HDR_UWIP(p);
@@ -968,23 +1018,24 @@ UwTls::sendChangeCipherSpec(int portnum, uint8_t ipaddr)
 	cmn->ptype() = PT_TLS_RECORD;
 	cmn->direction() = hdr_cmn::DOWN;
 	cmn->timestamp() = NOW;
-	
+
 	uwudp->dport() = portnum;
 	uwiph->daddr() = ipaddr;
-	
+
 	hdr_tls_record *tr = HDR_TLS_RECORD(p);
 	hdr_changecipherspec *ccs = HDR_CHANGECIPHERSPEC(p);
-	
+
 	// ChangeCipherSpec: single byte 0x01
 	ccs->type = 0x01;
-	
+
 	// Record layer
-	tr->contentType = TLS_CHANGECIPHERSPEC;	// ChangeCipherSpec: 20
+	tr->contentType = TLS_CHANGECIPHERSPEC; // ChangeCipherSpec: 20
 	tr->version = 0x0303;
-	tr->length = 1;				// Single byte payload
-	
-	cmn->size() = 1 + 2 + 2 + tr->length;	// ContentType(1)+Version(2)+Length(2)+Payload(1)
-	
+	tr->length = 1; // Single byte payload
+
+	cmn->size() = 1 + 2 + 2 +
+			tr->length; // ContentType(1)+Version(2)+Length(2)+Payload(1)
+
 	printOnLog(Logger::LogLevel::INFO,
 			"UWTLS",
 			"sendChangeCipherSpec::ChangeCipherSpec sent");
@@ -995,17 +1046,17 @@ void
 UwTls::interpretClientHello(Packet *p)
 {
 	hdr_clienthello *ch = HDR_CLIENTHELLO(p);
-	
+
 	memcpy(client_random, ch->random, 32);
-	
+
 	int supportedEncryptions = 0;
-	for (int i=0; i < ch->cipherSuitesLen; i++) {
+	for (int i = 0; i < ch->cipherSuitesLen; i++) {
 		// TLS_ECDH_ECDSA_WITH_AES_128_GCM_SHA256
 		if (ch->cipherSuites[i] == 0xC02D) {
 			supportedEncryptions++;
 		}
 	}
-	
+
 	if (supportedEncryptions == 0) {
 		printOnLog(Logger::LogLevel::ERROR,
 				"UWTLS",
@@ -1013,15 +1064,15 @@ UwTls::interpretClientHello(Packet *p)
 		state = HandshakeState::NOT_INITIALIZED;
 		return;
 	}
-	
+
 	int supportedCompressions = 0;
-	for (int i=0; i < ch->compressionLen; i++) {
+	for (int i = 0; i < ch->compressionLen; i++) {
 		// Null compression
 		if (ch->compression[i] == 0x00) {
 			supportedCompressions++;
 		}
 	}
-	
+
 	if (supportedEncryptions == 0) {
 		printOnLog(Logger::LogLevel::ERROR,
 				"UWTLS",
@@ -1035,31 +1086,36 @@ void
 UwTls::interpretServerHello(Packet *p)
 {
 	hdr_serverhello *sh = HDR_SERVERHELLO(p);
-	
+
 	memcpy(server_random, sh->random, 32);
-	
+
 	// Check selected cipher suite
 	if (sh->selectedCipherSuite != 0xC02D) {
 		printOnLog(Logger::LogLevel::ERROR,
 				"UWTLS",
-				"interpretServerHello::Unsupported cipher suite selected: " + std::format("0x{:X}", sh->selectedCipherSuite));
+				"interpretServerHello::Unsupported cipher suite selected: " +
+						std::format("0x{:X}", sh->selectedCipherSuite));
 		state = HandshakeState::NOT_INITIALIZED;
 		return;
 	}
-	
+
 	// Check selected compression method
 	if (sh->selectedCompression != 0x00) {
 		printOnLog(Logger::LogLevel::ERROR,
 				"UWTLS",
-				"interpretServerHello::Unsupported compression method selected: " + std::format("0x{:X}", sh->selectedCompression));
+				"interpretServerHello::Unsupported compression method "
+				"selected: " +
+						std::format("0x{:X}", sh->selectedCompression));
 		state = HandshakeState::NOT_INITIALIZED;
 		return;
 	}
-	
+
 	printOnLog(Logger::LogLevel::INFO,
 			"UWTLS",
-			"interpretServerHello::Hello accepted with cipher " + std::format("0x{:X}", sh->selectedCipherSuite) + 
-			" and compression " + std::format("0x{:X}", sh->selectedCompression));
+			"interpretServerHello::Hello accepted with cipher " +
+					std::format("0x{:X}", sh->selectedCipherSuite) +
+					" and compression " +
+					std::format("0x{:X}", sh->selectedCompression));
 }
 
 void
@@ -1070,7 +1126,8 @@ UwTls::interpretClientKeyExchange(Packet *p)
 	if (local_ec_privkey == nullptr) {
 		printOnLog(Logger::LogLevel::ERROR,
 				"UWTLS",
-				"interpretClientKeyExchange::Local EC private key not available");
+				"interpretClientKeyExchange::Local EC private key not "
+				"available");
 		state = HandshakeState::NOT_INITIALIZED;
 		return;
 	}
@@ -1078,8 +1135,9 @@ UwTls::interpretClientKeyExchange(Packet *p)
 	if (remote_ec_pubkey == nullptr) {
 		printOnLog(Logger::LogLevel::ERROR,
 				"UWTLS",
-				"interpretClientKeyExchange::Remote EC public key not available for peer " +
-				std::to_string(uwiph->saddr()));
+				"interpretClientKeyExchange::Remote EC public key not "
+				"available for peer " +
+						std::to_string(uwiph->saddr()));
 		state = HandshakeState::NOT_INITIALIZED;
 		return;
 	}
@@ -1087,7 +1145,8 @@ UwTls::interpretClientKeyExchange(Packet *p)
 	if (!deriveStaticEcdhPremaster()) {
 		printOnLog(Logger::LogLevel::ERROR,
 				"UWTLS",
-				"interpretClientKeyExchange::Static ECDH premaster derivation failed");
+				"interpretClientKeyExchange::Static ECDH premaster derivation "
+				"failed");
 		state = HandshakeState::ERROR;
 		return;
 	}
@@ -1131,7 +1190,8 @@ UwTls::deriveStaticEcdhPremaster()
 	if (!ok || premaster_len == 0) {
 		printOnLog(Logger::LogLevel::ERROR,
 				"UWTLS",
-				"deriveStaticEcdhPremaster::Failed to determine premaster length");
+				"deriveStaticEcdhPremaster::Failed to determine premaster "
+				"length");
 		EVP_PKEY_CTX_free(ctx);
 		return false;
 	}
@@ -1163,7 +1223,8 @@ UwTls::deriveStaticEcdhPremaster()
 
 	printOnLog(Logger::LogLevel::INFO,
 			"UWTLS",
-			"deriveStaticEcdhPremaster::Static ECDH premaster derived successfully");
+			"deriveStaticEcdhPremaster::Static ECDH premaster derived "
+			"successfully");
 
 	return true;
 }
@@ -1174,9 +1235,9 @@ UwTls::sendBufferedPackets()
 	while (!waiting_queue.empty()) {
 		Packet *p = waiting_queue.front();
 		waiting_queue.pop();
-		
+
 		hdr_cmn *cmn = HDR_CMN(p);
-		
+
 		if (cmn->direction() == hdr_cmn::DOWN) {
 			symmetricEncrypt(p);
 			sendDown(p);

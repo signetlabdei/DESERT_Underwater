@@ -50,14 +50,20 @@ extern packet_t PT_TLS_RECORD; /**< TLS record packet type */
  * Content header of the TLS record layer
  */
 typedef struct hdr_tls_record {
-	uint8_t contentType;	// 22 = handshake
-	uint16_t version; 	// TLS 1.2: 0x0303
-	uint16_t length;	// Fragment length
-	
+	uint8_t contentType; // 22 = handshake
+	uint16_t version; // TLS 1.2: 0x0303
+	uint16_t length; // Fragment length
+
 	static int offset_;
-	inline static int& offset() { return offset_; }
-	inline static hdr_tls_record* access(const Packet* p) {
-		return (hdr_tls_record*) p->access(offset_);
+	inline static int &
+	offset()
+	{
+		return offset_;
+	}
+	inline static hdr_tls_record *
+	access(const Packet *p)
+	{
+		return (hdr_tls_record *) p->access(offset_);
 	}
 } hdr_tls_record;
 

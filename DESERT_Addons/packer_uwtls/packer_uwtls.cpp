@@ -63,14 +63,13 @@ packer_uwtls::init()
 {
 	n_bits.clear();
 	n_bits.assign(0, 0);
-
 }
 
 size_t
 packer_uwtls::packMyHdr(Packet *p, unsigned char *buffer, size_t offset)
 {
 	hdr_cmn *hcmn = HDR_CMN(p);
-	
+
 	if (hcmn->ptype() == PT_TLS_RECORD) {
 		// Packet to be serialized is TLS RECORD packet
 		return packRecord(p, buffer, offset);
@@ -78,16 +77,15 @@ packer_uwtls::packMyHdr(Packet *p, unsigned char *buffer, size_t offset)
 	return offset;
 }
 
-
 size_t
 packer_uwtls::packRecord(Packet *p, unsigned char *buffer, size_t offset)
 {
 	hdr_tls_record *tr = HDR_TLS_RECORD(p);
-	
+
 	offset += put(buffer, offset, &(tr->contentType), 8);
 	offset += put(buffer, offset, &(tr->version), 16);
 	offset += put(buffer, offset, &(tr->length), 16);
-	
+
 	switch (tr->contentType) {
 		case TLS_HANDSHAKE:
 			return packHandshake(p, buffer, offset);
@@ -103,10 +101,10 @@ size_t
 packer_uwtls::packHandshake(Packet *p, unsigned char *buffer, size_t offset)
 {
 	hdr_handshake *hh = HDR_HANDSHAKE(p);
-	
+
 	offset += put(buffer, offset, &(hh->type), 8);
 	offset += put(buffer, offset, &(hh->length), 24);
-	
+
 	switch (hh->type) {
 		case (CLIENT_HELLO):
 			return packClientHello(p, buffer, offset);
@@ -124,26 +122,26 @@ size_t
 packer_uwtls::packClientHello(Packet *p, unsigned char *buffer, size_t offset)
 {
 	hdr_clienthello *ch = HDR_CLIENTHELLO(p);
-	
+
 	offset += put(buffer, offset, &(ch->version), 16);
 	offset += put(buffer, offset, &(ch->random), 32 * 8);
-	
+
 	offset += put(buffer, offset, &(ch->sessionIdLen), 8);
 	int session_size_bits = ch->sessionIdLen * 8;
 	offset += put(buffer, offset, &(ch->sessionId), session_size_bits);
-	
+
 	offset += put(buffer, offset, &(ch->cipherSuitesLen), 16);
 	int cipher_len_bits = ch->cipherSuitesLen * 16;
 	offset += put(buffer, offset, &(ch->cipherSuites), cipher_len_bits);
-	
+
 	offset += put(buffer, offset, &(ch->compressionLen), 8);
 	int compression_len_bits = ch->compressionLen * 8;
 	offset += put(buffer, offset, &(ch->compression), compression_len_bits);
-	
+
 	offset += put(buffer, offset, &(ch->extensionsLen), 16);
 	int extensions_len_bits = ch->extensionsLen * 8;
 	offset += put(buffer, offset, &(ch->extensions), extensions_len_bits);
-	
+
 	return offset;
 }
 
@@ -151,45 +149,49 @@ size_t
 packer_uwtls::packServerHello(Packet *p, unsigned char *buffer, size_t offset)
 {
 	hdr_serverhello *sh = HDR_SERVERHELLO(p);
-	
+
 	offset += put(buffer, offset, &(sh->version), 16);
 	offset += put(buffer, offset, &(sh->random), 32 * 8);
-	
+
 	offset += put(buffer, offset, &(sh->sessionIdLen), 8);
 	int session_size_bits = sh->sessionIdLen * 8;
 	offset += put(buffer, offset, &(sh->sessionId), session_size_bits);
-	
+
 	offset += put(buffer, offset, &(sh->selectedCipherSuite), 16);
-	
+
 	offset += put(buffer, offset, &(sh->selectedCompression), 8);
-	
+
 	offset += put(buffer, offset, &(sh->extensionsLen), 16);
 	int extensions_len_bits = sh->extensionsLen * 8;
 	offset += put(buffer, offset, &(sh->extensions), extensions_len_bits);
-	
+
 	return offset;
 }
 
 size_t
-packer_uwtls::packClientKeyExchange(Packet *p, unsigned char *buffer, size_t offset)
+packer_uwtls::packClientKeyExchange(
+		Packet *p, unsigned char *buffer, size_t offset)
 {
 	hdr_clientkeyexchange *cke = HDR_CLIENTKEYEXCHANGE(p);
-	
+
 	offset += put(buffer, offset, &(cke->encrypted_premaster_len), 16);
 	int encrypted_premaster_bits = cke->encrypted_premaster_len * 8;
-	offset += put(buffer, offset, &(cke->encrypted_premaster), encrypted_premaster_bits);
-	
+	offset += put(buffer,
+			offset,
+			&(cke->encrypted_premaster),
+			encrypted_premaster_bits);
+
 	return offset;
 }
 
-
 size_t
-packer_uwtls::packChangeCipherSpec(Packet *p, unsigned char *buffer, size_t offset)
+packer_uwtls::packChangeCipherSpec(
+		Packet *p, unsigned char *buffer, size_t offset)
 {
 	hdr_changecipherspec *ccs = HDR_CHANGECIPHERSPEC(p);
-	
+
 	offset += put(buffer, offset, &(ccs->type), 8);
-	
+
 	return offset;
 }
 
@@ -206,21 +208,20 @@ packer_uwtls::unpackMyHdr(unsigned char *buffer, size_t offset, Packet *p)
 	return offset;
 }
 
-
 size_t
 packer_uwtls::unpackRecord(unsigned char *buffer, size_t offset, Packet *p)
 {
 	hdr_tls_record *tr = HDR_TLS_RECORD(p);
-	
+
 	memset(&(tr->contentType), 0, sizeof(tr->contentType));
 	offset += get(buffer, offset, &(tr->contentType), 8);
-	
+
 	memset(&(tr->version), 0, sizeof(tr->version));
 	offset += get(buffer, offset, &(tr->version), 16);
-	
+
 	memset(&(tr->length), 0, sizeof(tr->length));
 	offset += get(buffer, offset, &(tr->length), 16);
-	
+
 	switch (tr->contentType) {
 		case TLS_HANDSHAKE:
 			return unpackHandshake(buffer, offset, p);
@@ -251,7 +252,8 @@ packer_uwtls::unpackHandshake(unsigned char *buffer, size_t offset, Packet *p)
 		case CLIENT_KEY_EXCHANGE:
 			return unpackClientKeyExchange(buffer, offset, p);
 		default:
-			// Unrecognized handshake type, skip body according to hh->length if needed
+			// Unrecognized handshake type, skip body according to hh->length if
+			// needed
 			return offset;
 	}
 }
@@ -339,23 +341,32 @@ packer_uwtls::unpackServerHello(unsigned char *buffer, size_t offset, Packet *p)
 }
 
 size_t
-packer_uwtls::unpackClientKeyExchange(unsigned char *buffer, size_t offset, Packet *p)
+packer_uwtls::unpackClientKeyExchange(
+		unsigned char *buffer, size_t offset, Packet *p)
 {
 	hdr_clientkeyexchange *cke = HDR_CLIENTKEYEXCHANGE(p);
 
-	memset(&(cke->encrypted_premaster_len), 0, sizeof(cke->encrypted_premaster_len));
+	memset(&(cke->encrypted_premaster_len),
+			0,
+			sizeof(cke->encrypted_premaster_len));
 	offset += get(buffer, offset, &(cke->encrypted_premaster_len), 16);
 	int encrypted_premaster_bits = cke->encrypted_premaster_len * 8;
 	if (encrypted_premaster_bits > 0) {
-		memset(&(cke->encrypted_premaster), 0, sizeof(cke->encrypted_premaster));
-		offset += get(buffer, offset, &(cke->encrypted_premaster), encrypted_premaster_bits);
+		memset(&(cke->encrypted_premaster),
+				0,
+				sizeof(cke->encrypted_premaster));
+		offset += get(buffer,
+				offset,
+				&(cke->encrypted_premaster),
+				encrypted_premaster_bits);
 	}
 
 	return offset;
 }
 
 size_t
-packer_uwtls::unpackChangeCipherSpec(unsigned char *buffer, size_t offset, Packet *p)
+packer_uwtls::unpackChangeCipherSpec(
+		unsigned char *buffer, size_t offset, Packet *p)
 {
 	hdr_changecipherspec *ccs = HDR_CHANGECIPHERSPEC(p);
 

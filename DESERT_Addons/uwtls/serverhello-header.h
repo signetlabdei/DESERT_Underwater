@@ -50,19 +50,25 @@ extern packet_t PT_SERVERHELLO; /**< SERVERHELLO packet type */
  * Content header of the server hello layer
  */
 typedef struct hdr_serverhello {
-	uint16_t version;		// 2 bytes
-	uint8_t random[32];		// 32 bytes  
-	uint8_t sessionIdLen;		// 1 byte
-	uint8_t sessionId[32];		// 32 bytes (max)
-	uint16_t selectedCipherSuite;	// 2 bytes - single suite selected
-	uint8_t selectedCompression;	// 1 byte - single compression method
-	uint16_t extensionsLen;		// 2 bytes
-	uint8_t extensions[128];	// 128 bytes buffer for extensions
-	
+	uint16_t version; // 2 bytes
+	uint8_t random[32]; // 32 bytes
+	uint8_t sessionIdLen; // 1 byte
+	uint8_t sessionId[32]; // 32 bytes (max)
+	uint16_t selectedCipherSuite; // 2 bytes - single suite selected
+	uint8_t selectedCompression; // 1 byte - single compression method
+	uint16_t extensionsLen; // 2 bytes
+	uint8_t extensions[128]; // 128 bytes buffer for extensions
+
 	static int offset_;
-	inline static int& offset() { return offset_; }
-	inline static hdr_serverhello* access(const Packet* p) {
-		return (hdr_serverhello*) p->access(offset_);
+	inline static int &
+	offset()
+	{
+		return offset_;
+	}
+	inline static hdr_serverhello *
+	access(const Packet *p)
+	{
+		return (hdr_serverhello *) p->access(offset_);
 	}
 } hdr_serverhello;
 

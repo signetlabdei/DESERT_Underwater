@@ -50,21 +50,27 @@ extern packet_t PT_CLIENTHELLO; /**< CLIENTHELLO packet type */
  * Content header of the client hello layer
  */
 typedef struct hdr_clienthello {
-	uint16_t version;		// 2 bytes
-	uint8_t random[32];		// 32 bytes  
-	uint8_t sessionIdLen;		// 1 byte
-	uint8_t sessionId[32];		// 32 bytes (max)
-	uint16_t cipherSuitesLen;	// 2 bytes
-	uint16_t cipherSuites[16];	// 32 bytes (max 16 suites)
-	uint8_t compressionLen;		// 1 byte
-	uint8_t compression[4];		// 4 bytes (max)
-	uint16_t extensionsLen;		// 2 bytes
-	uint8_t extensions[128];	// 128 bytes buffer for extensions
-	
+	uint16_t version; // 2 bytes
+	uint8_t random[32]; // 32 bytes
+	uint8_t sessionIdLen; // 1 byte
+	uint8_t sessionId[32]; // 32 bytes (max)
+	uint16_t cipherSuitesLen; // 2 bytes
+	uint16_t cipherSuites[16]; // 32 bytes (max 16 suites)
+	uint8_t compressionLen; // 1 byte
+	uint8_t compression[4]; // 4 bytes (max)
+	uint16_t extensionsLen; // 2 bytes
+	uint8_t extensions[128]; // 128 bytes buffer for extensions
+
 	static int offset_;
-	inline static int& offset() { return offset_; }
-	inline static hdr_clienthello* access(const Packet* p) {
-		return (hdr_clienthello*) p->access(offset_);
+	inline static int &
+	offset()
+	{
+		return offset_;
+	}
+	inline static hdr_clienthello *
+	access(const Packet *p)
+	{
+		return (hdr_clienthello *) p->access(offset_);
 	}
 } hdr_clienthello;
 

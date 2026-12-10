@@ -36,34 +36,34 @@
 #ifndef UWTLS_MODULE_H
 #define UWTLS_MODULE_H
 
+#include "uwApplication_module.h"
 #include "uwip-module.h"
 #include "uwudp-module.h"
-#include "uwApplication_module.h"
 
-#include "tls-record-header.h"
-#include "handshake-header.h"
-#include "clienthello-header.h"
-#include "serverhello-header.h"
-#include "clientkeyexchange-header.h"
 #include "changecipherspec-header.h"
+#include "clienthello-header.h"
+#include "clientkeyexchange-header.h"
+#include "handshake-header.h"
+#include "serverhello-header.h"
+#include "tls-record-header.h"
 
 #include "tls-prf.h"
 
 #include <module.h>
 
+#include <openssl/bio.h>
 #include <openssl/evp.h>
 #include <openssl/kdf.h>
 #include <openssl/pem.h>
-#include <openssl/bio.h>
 
 #include <timer-handler.h>
 
-#define TLS_HANDSHAKE         22
-#define TLS_CHANGECIPHERSPEC  20
+#define TLS_HANDSHAKE 22
+#define TLS_CHANGECIPHERSPEC 20
 
-#define CLIENT_HELLO          1
-#define SERVER_HELLO          2
-#define CLIENT_KEY_EXCHANGE   16
+#define CLIENT_HELLO 1
+#define SERVER_HELLO 2
+#define CLIENT_KEY_EXCHANGE 16
 
 /**
  * Flight C1 (client): ClientHello
@@ -73,33 +73,34 @@
  */
 
 enum class HandshakeState {
-    NOT_INITIALIZED,
-    WAIT_SERVER_HELLO,
-    WAIT_CLIENT_KEY_EXCHANGE,
-    WAIT_CHANGE_CIPHER_SPEC,
-    WAIT_FINISHED,
-    ESTABLISHED,
-    ERROR
+	NOT_INITIALIZED,
+	WAIT_SERVER_HELLO,
+	WAIT_CLIENT_KEY_EXCHANGE,
+	WAIT_CHANGE_CIPHER_SPEC,
+	WAIT_FINISHED,
+	ESTABLISHED,
+	ERROR
 };
 
-enum class Role {
-    UNKNOWN,
-    CLIENT,
-    SERVER
-};
+enum class Role { UNKNOWN, CLIENT, SERVER };
 
 class UwTls;
 
 class UwTlsRetransmissionTimer : public TimerHandler
 {
 public:
-	explicit UwTlsRetransmissionTimer(UwTls *m) : TimerHandler(), module_(m) {}
+	explicit UwTlsRetransmissionTimer(UwTls *m)
+		: TimerHandler()
+		, module_(m)
+	{
+	}
+
 protected:
 	void expire(Event *e) override;
+
 private:
 	UwTls *module_;
 };
-
 
 class UwTls : public Module
 {
@@ -152,7 +153,7 @@ protected:
 	 * @param const char* String containing a path to the PEM key file.
 	 * @return Pointer to OpenSSL key.
 	 */
-	EVP_PKEY * loadPrivateKeyFromPemFile(const char *path);
+	EVP_PKEY *loadPrivateKeyFromPemFile(const char *path);
 
 	/**
 	 * Loads a public key
@@ -160,7 +161,7 @@ protected:
 	 * @param const char* String containing a path to the PEM key file.
 	 * @return Pointer to OpenSSL key.
 	 */
-	EVP_PKEY * loadPublicKeyFromPemFile(const char *path);
+	EVP_PKEY *loadPublicKeyFromPemFile(const char *path);
 
 	/**
 	 * Handles the TLS Record packet type
@@ -220,7 +221,8 @@ protected:
 	 * @param int Port number of the destination.
 	 * @param uint8_t Address of the destination.
 	 */
-	void sendRepeatedMessage(void (UwTls::*func)(int, uint8_t), int portnum, uint8_t ipaddr);
+	void sendRepeatedMessage(
+			void (UwTls::*func)(int, uint8_t), int portnum, uint8_t ipaddr);
 
 	/**
 	 * Stops the current flight loaded in the module instance
@@ -279,7 +281,7 @@ protected:
 	 * @param Packet* Pointer to the packet to interpret.
 	 */
 	void interpretServerHello(Packet *p);
-	
+
 	/**
 	 * Derives the premaster secret from the public-private key combination
 	 *
@@ -291,20 +293,22 @@ protected:
 	 * Send the packets generated before TLS handshake completion
 	 */
 	void sendBufferedPackets();
-	
+
 	/**
 	 * Helper function to send Flight C2
 	 */
-	void sendFlightC2(int portnum, uint8_t ipaddr)
+	void
+	sendFlightC2(int portnum, uint8_t ipaddr)
 	{
 		sendClientKeyExchange(portnum, ipaddr);
 		sendChangeCipherSpec(portnum, ipaddr);
 	}
-	
+
 	/**
 	 * Helper function to prevend endian mismatches
 	 */
-	void writeUint64BE(unsigned char out[8], uint64_t v)
+	void
+	writeUint64BE(unsigned char out[8], uint64_t v)
 	{
 		out[0] = (v >> 56) & 0xFF;
 		out[1] = (v >> 48) & 0xFF;
@@ -318,40 +322,46 @@ protected:
 
 private:
 	HandshakeState state; /**< Current progression of the TLS handshake */
-	
-	std::queue<Packet *> waiting_queue;                  /**< Queue with the packets waiting to be sent during the handshake */
-	std::optional<Packet *> buffered_change_cipher_spec; /**< Variable containing an eventual out of order CCS */
-	
+
+	std::queue<Packet *> waiting_queue; /**< Queue with the packets waiting to
+										   be sent during the handshake */
+	std::optional<Packet *>
+			buffered_change_cipher_spec; /**< Variable containing an eventual
+											out of order CCS */
+
 	// Asymmetric material
 	uint8_t client_random[32]; /**< Client-generated random bytes sequence for TLS */
 	uint8_t server_random[32]; /**< Server-generated random bytes sequence for TLS */
-	
+
 	std::vector<uint8_t> ecdh_premaster; /**< Derived premaster secret */
-	
+
 	EVP_PKEY *local_ec_privkey; /**< Pointer to the ECDH private key of the local host */
 	EVP_PKEY *remote_ec_pubkey; /**< Pointer to the ECDH public key of the remote host */
-	
+
 	// Symmetric material
 	uint8_t client_write_key[16]; /**< Client-derived symmetric key */
 	uint8_t server_write_key[16]; /**< Server-derived symmetric key */
-	uint8_t client_write_iv[4];   /**< Client-derived IV */
-	uint8_t server_write_iv[4];   /**< Server-derived IV */
-	
-	Role role; /**< Role of the  current node (client or server) */
-	
-	double retransmit_timeout; /**< Flight retransmit timeout in seconds */
-	int max_retransmissions;   /**< Maximum number of retransmissions before failing */
-	int retransmissions_done;  /**< Current number of retransmissions done */
-	
-	// Info to resend the current flight
-	int flight_port;                            /**< UDP destination port of the current flight */
-	uint8_t flight_ip;                          /**< IP destination address of the current flight */
-	void (UwTls::*flight_func)(int, uint8_t);   /**< Function to send the current flight */
+	uint8_t client_write_iv[4]; /**< Client-derived IV */
+	uint8_t server_write_iv[4]; /**< Server-derived IV */
 
-	double current_timeout; /**< Current flight retransmission timeout to set on the Timer */
-	bool flight_active;     /**< Boolean that stores the flight status */
-	
-	UwTlsRetransmissionTimer retransmission_timer_; /**< Timer used to resend the flights */
+	Role role; /**< Role of the  current node (client or server) */
+
+	double retransmit_timeout; /**< Flight retransmit timeout in seconds */
+	int max_retransmissions; /**< Maximum number of retransmissions before failing */
+	int retransmissions_done; /**< Current number of retransmissions done */
+
+	// Info to resend the current flight
+	int flight_port; /**< UDP destination port of the current flight */
+	uint8_t flight_ip; /**< IP destination address of the current flight */
+	void (UwTls::*flight_func)(
+			int, uint8_t); /**< Function to send the current flight */
+
+	double current_timeout; /**< Current flight retransmission timeout to set on
+							   the Timer */
+	bool flight_active; /**< Boolean that stores the flight status */
+
+	UwTlsRetransmissionTimer
+			retransmission_timer_; /**< Timer used to resend the flights */
 };
 
 #endif // UWTLS_MODULE_H

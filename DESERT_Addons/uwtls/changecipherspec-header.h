@@ -50,13 +50,19 @@ extern packet_t PT_CHANGECIPHERSPEC; /**< HANDSHAKE packet type */
  * Content header of the TLS changecipherspec layer
  */
 typedef struct hdr_changecipherspec {
-    uint8_t type;  // Always 0x01 (1 byte)
-    
-    static int offset_;
-    inline static int& offset() { return offset_; }
-    inline static hdr_changecipherspec* access(const Packet* p) {
-        return (hdr_changecipherspec*) p->access(offset_);
-    }
+	uint8_t type; // Always 0x01 (1 byte)
+
+	static int offset_;
+	inline static int &
+	offset()
+	{
+		return offset_;
+	}
+	inline static hdr_changecipherspec *
+	access(const Packet *p)
+	{
+		return (hdr_changecipherspec *) p->access(offset_);
+	}
 } hdr_changecipherspec;
 
 #endif // UWTLS_CCS_H
