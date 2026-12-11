@@ -14,6 +14,7 @@ Before installing the **DESERT framework**, please check that your host device h
 - libxmu-dev  
 - libxmu-headers  
 - libxt-dev  
+- libssl-dev  
 - libxml2-dev
 - libtool  
 - gfortran  
@@ -26,7 +27,7 @@ Before installing the **DESERT framework**, please check that your host device h
 If you are using a Debian-based Linux distribution (e.g., Ubuntu, Linux Mint, etc...), you can type the following command in a terminal, in order to install all dependencies above:
 
 ```console
-$ sudo apt-get install build-essential autoconf automake curl libcurl4-gnutls-dev libxmu-dev libx11-dev libxmu-headers libxt-dev libxml2-dev libtool gfortran bison flex cmake
+$ sudo apt install build-essential autoconf automake curl libcurl4-gnutls-dev libxmu-dev libx11-dev libxmu-headers libxt-dev libssl-dev libxml2-dev libtool gfortran bison flex cmake
 ```
 
 ### Arch Linux
@@ -34,7 +35,7 @@ $ sudo apt-get install build-essential autoconf automake curl libcurl4-gnutls-de
 If you are using an Arch Linux based distribution, you can type the following command in a terminal:
 
 ```console
-$ sudo pacman -S base-devel make tk gcc-fortran bison flex autoconf automake curl libtool patch patchutils libxml2 cmake
+$ sudo pacman -S base-devel make tk gcc-fortran bison flex autoconf automake curl libtool openssl patch patchutils libxml2 cmake
 ```
 
 ### Fedora
@@ -47,6 +48,7 @@ Before installing the DESERT framework in Fedora, check that your host device ha
 - libcurl-devel
 - libXmu-devel  
 - libX11-devel  
+- openssl-devel  
 - patch  
 - patchutils  
 - cmake  
@@ -63,7 +65,7 @@ $ dnf groupinstall "C Development Tools and Libraries"
 ```
 then:
 ```console
-$ dnf install gcc-gfortran curl libcurl-devel libXmu-devel libX11-devel patch patchutils libxml2 cmake
+$ dnf install gcc-gfortran curl libcurl-devel libXmu-devel libX11-devel openssl-devel patch patchutils libxml2 cmake
 ```
 
 ## Download and install
