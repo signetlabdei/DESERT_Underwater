@@ -91,6 +91,23 @@ main() {
     export CROSS_ENV_FILE=""
     #*
 
+    # Fail early, before compiling anything, if the WOSS build tool is missing
+    # (cmake >= 3.26 is required by HDF5 2.x, which WOSS depends on)
+    if [ ${WITHWOSS} -eq 1 ]; then
+        cmake_min="3.26"
+        cmake_cur="$(cmake --version 2>/dev/null | head -n1 | awk '{print $3}')"
+        if [ -z "${cmake_cur}" ]; then
+            err_L1 "cmake not found. cmake (>= ${cmake_min}) is required to compile WOSS! Exiting ..."
+            err_L1 "if you are using a Debian-based OS, try to execute this command:"
+            err_L1 "sudo apt-get install cmake"
+            exit 1
+        fi
+        if [ "$(printf '%s\n%s\n' "${cmake_min}" "${cmake_cur}" | sort -V | head -n1)" != "${cmake_min}" ]; then
+            err_L1 "cmake ${cmake_cur} found, but cmake (>= ${cmake_min}) is required to compile WOSS! Exiting ..."
+            exit 1
+        fi
+    fi
+
     handle_package host ZLIB
     handle_package host TCL
     export PATH="${BUILD_HOST}/bin:$PATH"
@@ -474,7 +491,7 @@ build_NSMIRACLE() {
     ./configure --target=${ARCH}                      \
                 --host=${ARCH}                        \
                 --build=${HOST}                       \
-                --with-ns-allinone=${currentBuildLog} \
+                --with-ns-uws=${currentBuildLog} \
                 --prefix=${DEST_FOLDER}               \
                 >> "${currentBuildLog}/${NSMIRACLE_DIR}-$*.log"  2>&1
     if [ $? -ne 0 ] ; then
@@ -542,7 +559,7 @@ build_DESERT() {
     ${ROOT_DESERT}/${DESERT_DIR}/configure --target=${ARCH}                                                   \
                                            --host=${ARCH}                                                     \
                                            --build=${HOST}                                                    \
-                                           --with-ns-allinone=${currentBuildLog}                              \
+                                           --with-ns-uws=${currentBuildLog}                              \
                                            --with-nsmiracle=${currentBuildLog}/${NSMIRACLE_DIR}               \
                                            --prefix=${DEST_FOLDER}                                            \
                                            >> "${currentBuildLog}/desert-${DESERT_VERSION}-$*.log"  2>&1
@@ -622,7 +639,7 @@ build_DESERT_addon() {
                 ${src_addon_path}/configure --target=$ARCH                                                                       \
                                             --host=$ARCH                                                                         \
                                             --build=$HOST                                                                        \
-                                            --with-ns-allinone=${currentBuildLog}                                                \
+                                            --with-ns-uws=${currentBuildLog}                                                \
                                             --with-nsmiracle=${currentBuildLog}/${NSMIRACLE_DIR}                                 \
                                             --with-desert=${DEST_FOLDER}/${DESERT_DIR}-${DESERT_VERSION}-src                     \
                                             --with-desert-build=${DEST_FOLDER}/${DESERT_DIR}-${DESERT_VERSION}-build             \
@@ -639,7 +656,7 @@ build_DESERT_addon() {
                 ${src_addon_path}/configure --target=$ARCH                                                                       \
                                             --host=$ARCH                                                                         \
                                             --build=$HOST                                                                        \
-                                            --with-ns-allinone=${currentBuildLog}                                                \
+                                            --with-ns-uws=${currentBuildLog}                                                \
                                             --with-nsmiracle=${currentBuildLog}/${NSMIRACLE_DIR}                                   \
                                             --with-desert=${DEST_FOLDER}/${DESERT_DIR}-${DESERT_VERSION}-src                     \
                                             --with-desert-build=${DEST_FOLDER}/${DESERT_DIR}-${DESERT_VERSION}-build             \
@@ -710,28 +727,36 @@ build_HDF5() {
     info_L1 "hdf-5-${HDF5_VERSION}"
     start="$(date +%s)"
 
-    if [ -f Makefile ]; then
-        make distclean > "${currentBuildLog}/hdf5-${HDF5_VERSION}-$*.log" 2>&1
-    fi
+    hdf5_log="${currentBuildLog}/hdf5-${HDF5_VERSION}-$*.log"
 
-    info_L2 "configure  [$*]"
-    CXXFLAGS="-Wno-write-strings"       \
-    CFLAGS="-Wno-write-strings"       \
-    ./configure --target=${ARCH}        \
-                --host=${ARCH}          \
-                --build=${HOST}         \
-                --enable-shared         \
-                --with-zlib=${DEST_FOLDER} \
-                --prefix=${DEST_FOLDER} \
-                >> "${currentBuildLog}/hdf5-${HDF5_VERSION}-$*.log" 2>&1
+    # HDF5 >= 2.0 is built with CMake only (autotools has been dropped upstream)
+    info_L2 "cmake      [$*]"
+    rm -rf build
+    cmake -S . -B build                                  \
+          -DCMAKE_BUILD_TYPE=Release                     \
+          -DCMAKE_INSTALL_PREFIX=${DEST_FOLDER}          \
+          -DCMAKE_INSTALL_LIBDIR=lib                     \
+          -DCMAKE_PREFIX_PATH=${DEST_FOLDER}             \
+          -DCMAKE_INSTALL_RPATH=${DEST_FOLDER}/lib       \
+          -DBUILD_SHARED_LIBS=ON                         \
+          -DBUILD_STATIC_LIBS=OFF                        \
+          -DBUILD_TESTING=OFF                            \
+          -DHDF5_ENABLE_ZLIB_SUPPORT=ON                  \
+          -DHDF5_BUILD_CPP_LIB=ON                        \
+          -DHDF5_BUILD_JAVA=OFF                          \
+          -DHDF5_BUILD_FORTRAN=OFF                       \
+          -DHDF5_BUILD_EXAMPLES=OFF                      \
+          -DHDF5_BUILD_TOOLS=OFF                         \
+          > "${hdf5_log}" 2>&1
     if [ $? -ne 0 ]; then
         err_L1 "Error during the configuration of hdf5-${HDF5_VERSION}! Exiting ..."
-        tail -n 50 ${currentBuildLog}/hdf5-${HDF5_VERSION}-$*.log
+        tail -n 50 ${hdf5_log}
         exit 1
     fi
 
     info_L2 "make       [$*]"
-    make install >> "${currentBuildLog}/hdf5-${HDF5_VERSION}-$*.log" 2>&1
+    cmake --build build -j$(nproc 2>/dev/null || echo 1) >> "${hdf5_log}" 2>&1 \
+        && cmake --build build --target install >> "${hdf5_log}" 2>&1
     if [ $? -ne 0 ]; then
         err_L1 "Error during the compilation or installation of hdf5-${HDF5_VERSION}! Exiting ..."
         tail -n 50 ${currentBuildLog}/hdf5-${HDF5_VERSION}-$*.log
@@ -745,35 +770,36 @@ build_NETCDF() {
     info_L1 "netcdf-${NETCDF_VERSION}"
     start="$(date +%s)"
 
-    if [ -f Makefile ]; then
-        make distclean > "${currentBuildLog}/netcdf-${NETCDF_VERSION}-$*.log" 2>&1
-    fi
+    netcdf_log="${currentBuildLog}/netcdf-${NETCDF_VERSION}-$*.log"
 
-    info_L2 "configure  [$*]"
-    CXXFLAGS="-Wno-write-strings"       \
-    CFLAGS="-Wno-write-strings"       \
-#    CPPFLAGS="$CPPFLAGS -I${DEST_FOLDER}/include" \
-#    LDFLAGS="$LDFLAGS -L${DEST_FOLDER}/include/lib" \
-    ./configure --target=${ARCH}        \
-                --host=${ARCH}          \
-                --build=${HOST}         \
-                --enable-shared         \
-                --enable-logging      \
-                --enable-netcdf-4      \
-                --disable-dap           \
-                --disable-byterange     \
-                --prefix=${DEST_FOLDER} \
-                CPPFLAGS="$CPPFLAGS -I${DEST_FOLDER}/include" \
-                LDFLAGS="$LDFLAGS -L${DEST_FOLDER}/lib" \
-                >> "${currentBuildLog}/netcdf-${NETCDF_VERSION}-$*.log" 2>&1
+    # NetCDF-C is built with CMake, as suggested in the WOSS installation guide
+    info_L2 "cmake      [$*]"
+    rm -rf build
+    cmake -S . -B build                                  \
+          -DCMAKE_BUILD_TYPE=Release                     \
+          -DCMAKE_INSTALL_PREFIX=${DEST_FOLDER}          \
+          -DCMAKE_INSTALL_LIBDIR=lib                     \
+          -DCMAKE_PREFIX_PATH=${DEST_FOLDER}             \
+          -DCMAKE_INSTALL_RPATH=${DEST_FOLDER}/lib       \
+          -DBUILD_SHARED_LIBS=ON                         \
+          -DNETCDF_ENABLE_HDF5=ON                        \
+          -DNETCDF_ENABLE_LOGGING=ON                     \
+          -DNETCDF_ENABLE_DAP=OFF                        \
+          -DNETCDF_ENABLE_BYTERANGE=OFF                  \
+          -DNETCDF_ENABLE_LIBXML2=OFF                    \
+          -DNETCDF_ENABLE_TESTS=OFF                      \
+          -DNETCDF_ENABLE_EXAMPLES=OFF                   \
+          -DHDF5_ROOT=${DEST_FOLDER}                     \
+          > "${netcdf_log}" 2>&1
     if [ $? -ne 0 ]; then
         err_L1 "Error during the configuration of netcdf-${NETCDF_VERSION}! Exiting ..."
-        tail -n 50 ${currentBuildLog}/netcdf-${NETCDF_VERSION}-$*.log
+        tail -n 50 ${netcdf_log}
         exit 1
     fi
 
     info_L2 "make       [$*]"
-    make install >> "${currentBuildLog}/netcdf-${NETCDF_VERSION}-$*.log" 2>&1
+    cmake --build build -j$(nproc 2>/dev/null || echo 1) >> "${netcdf_log}" 2>&1 \
+        && cmake --build build --target install >> "${netcdf_log}" 2>&1
     if [ $? -ne 0 ]; then
         err_L1 "Error during the compilation or installation of netcdf-${NETCDF_VERSION}! Exiting ..."
         tail -n 50 ${currentBuildLog}/netcdf-${NETCDF_VERSION}-$*.log
@@ -800,6 +826,9 @@ build_NETCDF() {
 build_NETCDFCXX() {
     info_L1 "netcdf-cxx-${NETCDFCXX_VERSION}"
     start="$(date +%s)"
+
+    # make configure use nc-config (installed with NetCDF-C) to detect the NetCDF-C capabilities
+    export PATH="${DEST_FOLDER}/bin:$PATH"
 
     if [ -f Makefile ]; then
         make distclean > "${currentBuildLog}/netcdf-cxx-${NETCDFCXX_VERSION}-$*.log" 2>&1
@@ -892,75 +921,82 @@ build_BELLHOP() {
 build_WOSS() {
     info_L1 "woss-$WOSS_VERSION"
     start="$(date +%s)"
+    woss_log="${currentBuildLog}/woss-${WOSS_VERSION}-$*.log"
 
+    # WOSS >= 2.1.0 is built with CMake (autotools is obsolete). CMake expects
+    # NSALLINONE_PATH to contain the "ns-2.34", "tclcl" and "otcl" subdirs,
+    # whereas DESERT unpacks them with their version in the name: stage a
+    # directory of symlinks that provides the expected layout.
+    woss_nsallinone="${currentBuildLog}/woss-ns-allinone"
+    rm -rf "${woss_nsallinone}"
+    mkdir -p "${woss_nsallinone}"
+    ln -s "${currentBuildLog}/$(cd ${currentBuildLog}; ls -d ns-2* | head -n 1)" "${woss_nsallinone}/ns-2.34"
+    ln -s "${currentBuildLog}/${TCLCL_DIR}" "${woss_nsallinone}/tclcl"
+    ln -s "${currentBuildLog}/${OTCL_DIR}" "${woss_nsallinone}/otcl"
+    ln -s "${DEST_FOLDER}/include" "${woss_nsallinone}/include"
+
+    # The WOSS CMake build does not link libWOSSPhy against the NS-Miracle libraries
     info_L2 "patch      [$*]"
-    if [ -f Makefile ]; then
-        make distclean > "${currentBuildLog}/woss-${WOSS_VERSION}-$*.log" 2>&1
+    if ! grep -q NSMIRACLE_LIB_PATH woss_phy/CMakeLists.txt; then
+        patch -p1 < ${UNPACKED_FOLDER}/${PATCHES_DIR}/woss-link-nsmiracle-libs.patch > "${woss_log}" 2>&1
+        if [ $? -ne 0 ]; then
+            err_L1 "Error while patching woss-${WOSS_VERSION}! Exiting ..."
+            tail -n 50 ${woss_log}
+            exit 1
+        fi
     fi
 
-    patch -p1 < ${UNPACKED_FOLDER}/${PATCHES_DIR}/woss-remove-nsmiracle-extra-deps.patch >> "${currentBuildLog}/woss-${WOSS_VERSION}-$*.log"  2>&1
-    patch -p1 < ${UNPACKED_FOLDER}/${PATCHES_DIR}/woss-remove-nsallinone-extra-deps.patch >> "${currentBuildLog}/woss-${WOSS_VERSION}-$*.log"  2>&1
-    # if [ $? -ne 0 ]
-    # then
-    #    print_error "woss-$WOSS_VERSION error during patching! Exiting ..."
-    #    exit
-    # fi
-    ./autogen.sh >> "${currentBuildLog}/woss-${WOSS_VERSION}-$*.log" 2>&1
-    printf ">>>\n" >> "${currentBuildLog}/woss-${WOSS_VERSION}-$*.log"
-    ./autogen.sh >> "${currentBuildLog}/woss-${WOSS_VERSION}-$*.log" 2>&1
-    if [ $? -ne 0 ]; then
-        err_L1 "Error with autogen.sh! Exiting ..."
-        tail -n 50 ${currentBuildLog}/woss-${WOSS_VERSION}-$*.log
-        exit 1
-    fi
-    info_L2 "configure  [$*]"
-    CXXFLAGS="-Wno-write-strings"                                                  \
-    CXXFLAGS="$CXXFLAGS -Wno-overloaded-virtual"                                   \
-      CFLAGS="-Wno-write-strings"                                                  \
-    CPPFLAGS=-I${currentBuildLog}/netcdf-cxx-${NETCDFCXX_VERSION}/cxx              \
-     LDFLAGS=-L${DEST_FOLDER}/lib                                                  \
-    ./configure --target=${ARCH}                                                   \
-                --host=${ARCH}                                                     \
-                --build=${HOST}                                                    \
-                --with-ns-allinone=${currentBuildLog}                              \
-                --with-nsmiracle=${currentBuildLog}/${NSMIRACLE_DIR}               \
-                --with-netcdf4=${DEST_FOLDER}                                      \
-                --prefix=${DEST_FOLDER}                                            \
-                >> "${currentBuildLog}/woss-${WOSS_VERSION}-$*.log" 2>&1
-
+    # -ffp-contract=off: WOSS compares floating point coordinates for equality (e.g.,
+    # Location::isEquivalentTo with zero tolerance). When the compiler targets FMA-capable
+    # CPUs (e.g., the default on recent distributions) the contracted operations can give
+    # different results for the very same input, making WOSS unit tests fail.
+    info_L2 "cmake      [$*]"
+    rm -rf build
+    cmake -S . -B build                                                \
+          -DCMAKE_BUILD_TYPE=${WOSS_BUILD_TYPE:-RelWithDebInfo}        \
+          -DCMAKE_INSTALL_PREFIX=${DEST_FOLDER}                        \
+          -DCMAKE_INSTALL_RPATH=${DEST_FOLDER}/lib                     \
+          -DNETCDF4_PATH=${DEST_FOLDER}                                \
+          -DNSALLINONE_PATH=${woss_nsallinone}                         \
+          -DNSMIRACLE_PATH=${currentBuildLog}/${NSMIRACLE_DIR}         \
+          -DNSMIRACLE_LIB_PATH=${DEST_FOLDER}/lib                      \
+          -DCMAKE_CXX_FLAGS="${CXXFLAGS} -ffp-contract=off"            \
+          >> "${woss_log}" 2>&1
     if [ $? -ne 0 ]; then
         err_L1 "Error during the configuration of woss-${WOSS_VERSION}! Exiting ..."
-        tail -n 50 ${currentBuildLog}/woss-${WOSS_VERSION}-$*.log
+        tail -n 50 ${woss_log}
         exit 1
     fi
 
-    if [ -f Makefile ]; then
-        make clean >>  "${currentBuildLog}/woss-${WOSS_VERSION}-$*.log" 2>&1
-    fi
     info_L2 "make       [$*]"
-    make >>  "${currentBuildLog}/woss-${WOSS_VERSION}-$*.log" 2>&1
+    cmake --build build -j$(nproc 2>/dev/null || echo 1) >> "${woss_log}" 2>&1
     if [ $? -ne 0 ]; then
         err_L1 "Error during the compilation of woss-${WOSS_VERSION}! Exiting ..."
-        tail -n 50 ${currentBuildLog}/woss-${WOSS_VERSION}-$*.log
+        tail -n 50 ${woss_log}
         exit 1
     fi
-    # Since WOSS is checking bellhop sanity during check, we need to temporarily add it 
+
+    # Since WOSS is checking bellhop sanity during the tests, we need to temporarily add it
     # to PATH, since WOSS can't know bellhop's bin path
-    export PATH="${DEST_FOLDER}/bin:$PATH"
-    make check >> ${currentBuildLog}/woss-${WOSS_VERSION}-$*.log 2>&1
+    info_L2 "make check [$*]"
+    (
+        export PATH="${DEST_FOLDER}/bin:$PATH"
+        export LD_LIBRARY_PATH="${DEST_FOLDER}/lib:${LD_LIBRARY_PATH}"
+        cd build && ctest --output-on-failure >> "${woss_log}" 2>&1
+    )
     if [ $? -ne 0 ]; then
-	err_L1 "Error during make check of woss-${WOSS_VERSION}! Exiting..."
-	tail -n 50 ${currentBuildLog}/woss-${WOSS_VERSION}-$*.log
-	exit 1
+        err_L1 "Error during the tests of woss-${WOSS_VERSION}! Exiting..."
+        tail -n 50 ${woss_log}
+        exit 1
     fi
-	info_L2 "make inst  [$*]"
-    make install >>  "${currentBuildLog}/woss-${WOSS_VERSION}-$*.log" 2>&1
+
+    info_L2 "make inst  [$*]"
+    cmake --build build --target install >> "${woss_log}" 2>&1
     if [ $? -ne 0 ]; then
         err_L1 "Error during the installation of woss-${WOSS_VERSION}! Exiting ..."
-        tail -n 50 ${currentBuildLog}/woss-${WOSS_VERSION}-$*.log
+        tail -n 50 ${woss_log}
         exit 1
     fi
-    info_L2 "make inst  [$*]"
     elapsed=`expr $(date +%s) - $start`
     ok_L1 "completed in ${elapsed}s"
 }

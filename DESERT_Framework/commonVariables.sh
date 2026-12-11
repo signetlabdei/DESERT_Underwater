@@ -81,18 +81,18 @@ export TCLCL_VERSION=1.20
 export TCLCL_TAR_FILE=${ROOT_DESERT}/tclcl-${TCLCL_VERSION}.tar.gz
 export TCLCL_DIR=tclcl-${TCLCL_VERSION}
 
-export NS_VERSION=2.34-sa.1
+export NS_VERSION=2.34-sa.2
 export NS_TAR_FILE=${ROOT_DESERT}/ns-2-uwsignet-${NS_VERSION}.tar.gz
 export NS_DIR=ns-2-uwsignet-${NS_VERSION}
 
-export NSMIRACLE_VERSION=2.0.1
+export NSMIRACLE_VERSION=2.0.2
 export NSMIRACLE_TAR_FILE=${ROOT_DESERT}/nsmiracle-${NSMIRACLE_VERSION}.tar.gz
 export NSMIRACLE_DIR=nsmiracle-${NSMIRACLE_VERSION}
 
 export BELLHOP_TAR_FILE=${ROOT_DESERT}/at.tar.gz
 export BELLHOP_DIR=at
 
-export NETCDF_VERSION=4.9.3
+export NETCDF_VERSION=4.10.1
 export NETCDF_TAR_FILE=${ROOT_DESERT}/netcdf-c-${NETCDF_VERSION}.tar.gz
 export NETCDF_DIR=netcdf-c-${NETCDF_VERSION}
 
@@ -100,11 +100,11 @@ export NETCDFCXX_VERSION=4.3.1
 export NETCDFCXX_TAR_FILE=${ROOT_DESERT}/netcdf-cxx4-${NETCDFCXX_VERSION}.tar.gz
 export NETCDFCXX_DIR=netcdf-cxx4-${NETCDFCXX_VERSION}
 
-export HDF5_VERSION=1.14.6
+export HDF5_VERSION=2.1.1
 export HDF5_TAR_FILE=${ROOT_DESERT}/hdf5-${HDF5_VERSION}.tar.gz
 export HDF5_DIR=hdf5-${HDF5_VERSION}
 
-export WOSS_VERSION=2.0.1
+export WOSS_VERSION=2.1.0
 export WOSS_TAR_FILE=${ROOT_DESERT}/woss-${WOSS_VERSION}.tar.gz
 export WOSS_DIR=woss-${WOSS_VERSION}
 

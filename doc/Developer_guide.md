@@ -64,7 +64,15 @@ load libuwcbr.so
 ```
 
 In order to configure your simulation, some options and variables may be needed.
-A common approach is to use an associative array called. These options may be hardcoded or given to the simulation as bash parameters.
+A common approach is to use an associative array called `opt`. Common simulation options are listed below
+```tcl
+set opt(nn) 2.0 ;# Number of Nodes
+set opt(starttime) 1
+set opt(stoptime) 1000
+set opt(duration) [expr $opt(stoptime) - $opt(starttime)]
+```
+
+These options may be hardcoded or given to the simulation as bash parameters.
 ```tcl
 set opt(bash_parameters) 0; # Set to 1 to activate bash parameters
 if {$opt(bash_parameters)} {
@@ -78,14 +86,6 @@ if {$opt(bash_parameters)} {
 		set opt(rngstream)	1;		# Needed by the RNG	
 	}
 }
-```
-
-Common simulation options are listed below
-```tcl
-set opt(nn) 2.0 ;# Number of Nodes
-set opt(starttime) 1
-set opt(stoptime) 1000
-set opt(duration) [expr $opt(stoptime) - $opt(starttime)]
 ```
 
 Once you have all the needed libraries and options, you need to initialize the ns-miracle simulator and set the random number generator.
@@ -411,6 +411,7 @@ UwCoolPhy::command(int argc, const char *const *argv) {
 - UWIPModule
 - UwStaticRoutingModule
 - CsmaAloha
+- UwTDMA
 - UnderwaterPhysical
 
 All the other modules use the ns-way of logging: 
@@ -646,6 +647,7 @@ main() {
     handle_package host NSMIRACLE
     handle_package host DESERT
     if [ ${WITHWOSS} -eq 1 ]; then
+        handle_package host HDF5
         handle_package host NETCDF
         handle_package host NETCDFCXX
         handle_package host BELLHOP
@@ -657,6 +659,8 @@ main() {
     #******************************************************************************
 }
 ```
+
+Notice that, since WOSS 2.1.0, the `WOSS` package is built with **CMake** (`build_WOSS()` in `installDESERT_LOCAL.sh`), while all the other packages still use autotools. The WOSS sources are kept in `woss-<version>` inside the build folder (so that addons can use its headers via `--with-woss`), whereas its shared libraries (`libWOSS`, `libWOSSPhy`) are installed in the `lib` folder of the destination folder.
 
 Notice the `host` directive.
 This tells the installation script to compile the libraries for the current host.

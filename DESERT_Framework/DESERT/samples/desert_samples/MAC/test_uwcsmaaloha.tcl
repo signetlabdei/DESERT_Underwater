@@ -30,8 +30,6 @@
 # There are 4 nodes placed in line that can transmit each other 
 # packets with a CBR (Constant Bit Rate) Application Module
 #
-# N.B.: This Example require WOSS installed for the Underwater Channel
-#
 # Author: Federico Favaro <favarofe@dei.unipd.it>
 # Version: 1.0.0
 #
@@ -155,7 +153,7 @@ Module/UW/CBR set period_              $opt(cbr_period)
 Module/UW/CBR set PoissonTraffic_      1
 Module/UW/CBR set debug_               0
 
-Module/MPhy/BPSK  set TxPower_               $opt(txpower)
+Module/MPhy/BPSK/Underwater  set MaxTxSPL_dB_               $opt(txpower)
 
 ################################
 # Procedure(s) to create nodes #
@@ -163,7 +161,7 @@ Module/MPhy/BPSK  set TxPower_               $opt(txpower)
 proc createNode { id } {
 
     global channel propagation data_mask ns cbr position node udp portnum ipr ipif channel_estimator
-    global phy posdb opt rvposx rvposy rvposz mhrouting mll mac woss_utilities woss_creator db_manager
+    global phy posdb opt rvposx rvposy rvposz mhrouting mll mac db_manager
     global node_coordinates
     
     set node($id) [$ns create-M_Node $opt(tracefile) $opt(cltracefile)] 
@@ -176,7 +174,7 @@ proc createNode { id } {
     set ipif($id) [new Module/UW/IP]
     set mll($id)  [new Module/UW/MLL] 
     set mac($id)  [new Module/UW/CSMA_ALOHA] 
-    set phy($id)  [new Module/MPhy/BPSK]  
+    set phy($id)  [new Module/MPhy/BPSK/Underwater]  
 	
 	for {set cnt 0} {$cnt < $opt(nn)} {incr cnt} {
         if { $id == $cnt} { continue }
