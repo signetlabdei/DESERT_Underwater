@@ -143,7 +143,7 @@ def run(rng_seed=None, resume=False):
         evaluation_seeds = np.random.randint(0, 2**16, evaluation_epochs)
 
     with open(campaign_folder.joinpath("config.yaml"), "w") as f:
-        yaml.dump(config, f)
+        yaml.safe_dump(config, f, sort_keys=False)
 
     shutil.copy(sim.base_folder.joinpath("DESERT_Addons/uwmultimodal_rl/uwmultimodal-rl.cpp"), campaign_folder.joinpath("uwmulti-traffic-rl.cpp"))
 
