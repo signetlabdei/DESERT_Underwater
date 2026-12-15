@@ -1,6 +1,6 @@
 # This Python script plots the actions taken by the agents over time based on the evaluation data provided in a CSV file. 
 # It takes two command line arguments: the path to the results folder and the evaluation number. 
-# The script reads the configuration from a JSON file and the evaluation data from a CSV file, then generates a plot showing 
+# The script reads the configuration from a YAML file and the evaluation data from a CSV file, then generates a plot showing 
 # the action probabilities for different traffic types over time. 
 # Specifically, it plots the probabilities of actions "Acoustic", "Optical", "Wait", and "Drop" for three different agents (MTA, mJA, MRA) 
 # and therefore three different traffic types in a single figure with three subplots.
