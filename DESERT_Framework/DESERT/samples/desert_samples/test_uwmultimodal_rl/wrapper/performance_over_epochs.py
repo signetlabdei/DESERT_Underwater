@@ -1,6 +1,6 @@
-# This Python script plots the performance metrics over the evaluation epochs based on the evaluation data provided in JSON files.
+# This Python script plots the performance metrics over the evaluation epochs based on the evaluation data provided in YAML files.
 # It takes one command line argument: the path to the results folder.
-# The script reads the configuration from a JSON file and the evaluation data from JSON files, 
+# The script reads the configuration from a YAML file and the evaluation data from YAML files, 
 # then generates plots showing the performance metrics over the evaluation epochs.
 # Specifically, it plots the following metrics:
 # - Average Delay for Traffic Type 1

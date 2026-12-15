@@ -3,6 +3,8 @@ DESERT_buildCopy*
 ***/.unpacked_folder
 DESERT_Addons/DESERT_Addons
 DESERT_Addons/uwmultimodal_rl/libtorch/
+DESERT_Framework/DESERT/samples/desert_samples/test_uwmultimodal_rl/wrapper/out
+***/__pycache__
 DESERT_Framework/patches/
 documents/doxygen/desert_doc_1/
 *.conf

@@ -148,9 +148,6 @@ createAgent(const std::string &agent_type, int64_t state_dim,
 	config.action_dim = action_dim;
 	config.output_path = output_path;
 	config.mac_addr = mac_addr;
-	// TODO: What's the difference between config.learning_rate and
-	// config.alpha? Naming should be changed, we're assigning alpha to
-	// learning_rate in the next two cases...
 
 	if (strcasecmp(agent_type.c_str(), "ddqn") == 0) {
 		config.learning_rate = alpha;
@@ -445,8 +442,7 @@ buildTransition(
 	rl::Transition transition;
 	transition.state = current.state_.toTensor();
 	transition.action = current.action_;
-	transition.reward = static_cast<float>(
-			normalized_reward); // TODO: compute normalized reward
+	transition.reward = static_cast<float>(normalized_reward);
 	if (next_info != nullptr) {
 		transition.next_state = next_info->state_.toTensor();
 		transition.done = false;
@@ -786,7 +782,6 @@ UwMultiModalRl::initialize(std::string output_path, double probing_period,
 	agent->write_header();
 }
 
-// TODO[AGENT]: Va tutto su un file a parte
 void
 UwMultiModalRl::sendInfoVecPtrClmsg()
 {
