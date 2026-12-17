@@ -366,7 +366,7 @@ void UwCPDflooding::processCopy(Packet* p)
 			&& Scheduler::instance().clock() - state.timestamp <= t_dupl_) {
 			state.nd++; // counted duplicate
 			if (state.nd
-				> n_dupl_ - RNG::defaultrng()) // nd > NDupl - r: discard the
+				> n_dupl_ - RNG::defaultrng()->uniform_double()) // nd > NDupl - r: discard the
 											   // forwarding
 				cancel_now = true;
 		}

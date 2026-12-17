@@ -274,7 +274,7 @@ void UwDflooding::processCopy(Packet* p)
 		// Rules 4-6: count duplicates with a higher hop counter within t_dupl_;
 		// cancel the relay if nd > NDupl - r, r ~ U(0,1)
 		state.nd++;
-		if (state.nd > n_dupl_ - RNG::defaultrng()) {
+		if (state.nd > n_dupl_ - RNG::defaultrng()->uniform_double()) {
 			state.timer->force_cancel();
 			Packet::free(
 				state.timer->pkt()); // cancel first, then free the stored copy
