@@ -27,6 +27,18 @@
 // ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 
+/**
+ * @file   uwdflooding.cpp
+ * @author Mikhail Kuznetsov
+ * @version 1.0.0
+ *
+ * \brief Implements UwDflooding class: DFlood (Rules 1-8).
+ *
+ * DFlood: R. Otnes, S. Haavik, "Duplicate reduction with adaptive backoff for a
+ * flooding-based underwater network protocol", OCEANS 2013 MTS/IEEE Bergen.
+ *
+ */
+
 #ifndef UWDFLOODING_H
 #define UWDFLOODING_H
 
@@ -45,12 +57,11 @@
 #include <map>
 #include <rng.h>
 #include <stdint.h>
-#include <string>
 
 class UwdfloodingHandler;
 
 /**
- * UwDflooding class (DFlood+) represents the routing layer of a node.
+ * UwDflooding class is used to represent the routing layer of a node.
  */
 class UwDflooding : public Module
 {
@@ -94,6 +105,13 @@ protected:
 	 */
 	void doForward(Packet *p);
 
+	/**
+	 * Schedules, delays or cancels the relay of a received copy.
+	 *
+	 * @param p Received copy; it is freed.
+	 */
+	void processCopy(Packet *p);
+
 private:
 	/**
 	 * State of one packet on this node. A packet is identified by the pair
@@ -126,16 +144,14 @@ private:
 	long packets_forwarded_; /**< Number of packets relayed by this node. */
 	double t_max_; /**< Maximum delay before a relay [s]. */
 	double t_min_; /**< Minimum delay before a relay [s]. */
-	double n_dupl_; /**< Threshold on the number of duplicates, may be
-					   non-integer. */
-	double t_dupl_; /**< Time after the first copy within which duplicates
-					   are counted [s]. */
+	double n_dupl_; /**< Threshold on the number of duplicates */
+	double t_dupl_; /**< Active time window after the first copy for counting
+						 duplicates [s]. */
 	map_source_states packet_states_; /**< States of all the packets received
 										 by this node. */
 
 	/**
-	 * Not copyable: packet_states_ holds raw pointers to the timers and to
-	 * the stored packets, a copy would free them twice.
+	 * Not copyable
 	 */
 	UwDflooding(const UwDflooding &) = delete;
 	UwDflooding &operator=(const UwDflooding &) = delete;

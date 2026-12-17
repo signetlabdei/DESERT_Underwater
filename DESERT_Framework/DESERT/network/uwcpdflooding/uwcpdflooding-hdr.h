@@ -40,29 +40,29 @@ extern packet_t PT_UWCPDFLOODING_NOTIFICATION;
 /**
  * <i>hdr_uwcpdflooding</i> describes packets used by <i>UWCPDFLOODING</i>.
  * Every data frame carries the hop counter, the transmission number of its
- * sender and one reception record: which of the last 32 transmissions of
+ * sender and one reception record: which of the last 8 transmissions of
  * the neighbour rec_node_ the sender received. rec_node_ = 0 means no
- * record.
+ * record. Transmission numbers are sent mod 256.
  */
 typedef struct hdr_uwcpdflooding {
 
-	static const int bytes_ = 11; /**< Bytes added to ch->size(): hop_ (1) +
-									 prev_prev_hop_ (1) + tx_seq_ (2) +
-									 rec_node_ (1) + rec_last_ (2) +
-									 rec_map_ (4). */
+	static const int bytes_ = 6; /**< Bytes added to ch->size(): hop_ (1) +
+									prev_prev_hop_ (1) + tx_seq_ (1) +
+									rec_node_ (1) + rec_last_ (1) +
+									rec_map_ (1). */
 
 	uint8_t hop_; /**< Count-up of hops. */
 	uint8_t prev_prev_hop_; /**< Node from which the sender received the
 							   packet, 0 if the sender is the source. */
-	uint16_t tx_seq_; /**< Transmission number of the sender: the n-th
-						 transmission of a node carries n. */
+	uint8_t tx_seq_; /**< Transmission number of the sender mod 256: the n-th
+						transmission of a node carries n mod 256. */
 	uint8_t rec_node_; /**< Node the record is about, 0 if there is no
 						  record. */
-	uint16_t rec_last_; /**< Newest transmission number of rec_node_
-						   received by the sender: bit 0 of rec_map_ refers
-						   to it. */
-	uint32_t rec_map_; /**< Bit i is 1 if the sender received transmission
-						  rec_last_ - i of rec_node_. */
+	uint8_t rec_last_; /**< Newest transmission number (mod 256) of rec_node_
+						  received by the sender: bit 0 of rec_map_ refers
+						  to it. */
+	uint8_t rec_map_; /**< Bit i is 1 if the sender received transmission
+						 rec_last_ - i of rec_node_. */
 	static int offset_; /**< Required by the PacketHeaderManager. */
 
 	/**
@@ -83,6 +83,12 @@ typedef struct hdr_uwcpdflooding {
 		return offset_;
 	}
 
+	/**
+	 * Returns the <i>hdr_uwcpdflooding</i> header of a packet.
+	 *
+	 * @param p Packet.
+	 * @return Pointer to the header.
+	 */
 	inline static struct hdr_uwcpdflooding *
 	access(const Packet *p)
 	{

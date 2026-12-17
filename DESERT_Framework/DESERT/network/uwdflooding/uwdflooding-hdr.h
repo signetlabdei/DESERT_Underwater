@@ -63,6 +63,12 @@ typedef struct hdr_uwdflooding_notification {
 		return offset_;
 	}
 
+	/**
+	 * Returns the <i>hdr_uwcpdflooding</i> header of a packet.
+	 *
+	 * @param p Packet.
+	 * @return Pointer to the header.
+	 */
 	inline static struct hdr_uwdflooding_notification *
 	access(const Packet *p)
 	{

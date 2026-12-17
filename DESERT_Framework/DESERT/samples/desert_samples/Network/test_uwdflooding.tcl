@@ -61,12 +61,14 @@ $ns use-Miracle
 set opt(start_clock) [clock seconds]
 
 # --- Parameters imported from DESERT TDMA configuration ---
-set opt(nn)                 8 ;# Total Number of Mesh Nodes
+set opt(nn)   [expr {[info exists ::env(NN)] ? $::env(NN) : 8}]          ;# env NN: number of nodes
+set opt(topo) [expr {[info exists ::env(TOPO)] ? $::env(TOPO) : "ring"}] ;# env TOPO: ring | grid
+set opt(dist) [expr {[info exists ::env(DIST)] ? $::env(DIST) : ($opt(topo) eq "grid" ? 2 * 500 * sin(3.141592653589793 / 8) : 500)}]   ;# env DIST: ring radius / grid spacing [m]; grid default = neighbour distance of the 8-node ring of radius 500 m
+
 set opt(starttime)          1
 set opt(stoptime)           [expr {[info exists ::env(STOPTIME)] ? $::env(STOPTIME) : 1000}]
 set opt(txduration)         [expr {$opt(stoptime) - $opt(starttime)}]
 set opt(seedcbr)            1
-
 set opt(maxinterval_)       50.0
 set opt(freq)               25000.0
 set opt(bw)                 5000.0
@@ -88,10 +90,6 @@ $rng default            ;# module delays use RNG::defaultrng(): without this eve
 
 set opt(pktsize) [expr {[info exists ::env(PKTSIZE)] ? $::env(PKTSIZE) : 64}]      ;# TDMA standard packet size (bytes)
 set opt(cbr_period) [expr {[info exists ::env(CBR_PERIOD)] ? $::env(CBR_PERIOD) : 20}]   ;# CBR interval (s), env CBR_PERIOD
-
-# --- Dynamic Flooding-specific protocol tuning ---
-set opt(ttl)        6
-set opt(cache_time) 600
 
 if {$opt(trace_files)} {
     set opt(tracefilename) "./test_uwdflooding.tr"
@@ -119,7 +117,7 @@ Module/UW/CBR set period_              $opt(cbr_period)
 Module/UW/CBR set PoissonTraffic_      0
 Module/UW/CBR set drop_out_of_order_   0
 
-# Dynamic Flooding (UW/DFLOODING) Parameters
+# DFlood+ (UW/DFLOODING) Parameters
 Module/UW/DFLOODING set t_max_   [expr {[info exists ::env(T_MAX)] ? $::env(T_MAX) : 65}]   ;# env T_MAX overrides (s)
 Module/UW/DFLOODING set t_min_   [expr {[info exists ::env(T_MIN)] ? $::env(T_MIN) : 5}]   ;# env T_MIN overrides (s)
 Module/UW/DFLOODING set t_dupl_  [expr {[info exists ::env(T_DUPL)] ? $::env(T_DUPL) : 20}]   ;# env T_DUPL overrides (s)
@@ -272,27 +270,28 @@ for {set id1 0} {$id1 < $opt(nn)} {incr id1} {
 ###############################################
 set center_x 1000
 set center_y 1000
-set radius   500
 set PI       3.141592653589793
 
-set angle_step [expr {2.0 * $PI / $opt(nn)}]
-
-for {set id 0} {$id < $opt(nn)} {incr id} {
-    set current_angle [expr {$id * $angle_step}]
-    set x [expr {$center_x + $radius * cos($current_angle)}]
-    set y [expr {$center_y + $radius * sin($current_angle)}]
-
-    $position($id) setX_ $x
-    $position($id) setY_ $y
-    $position($id) setZ_ -100
+if {$opt(topo) eq "grid"} {
+    # side x side grid with spacing opt(dist), centred on (center_x, center_y)
+    set side [expr {int(ceil(sqrt($opt(nn))))}]
+    for {set id 0} {$id < $opt(nn)} {incr id} {
+        set x [expr {$center_x + ($id % $side - ($side - 1) / 2.0) * $opt(dist)}]
+        set y [expr {$center_y + ($id / $side - ($side - 1) / 2.0) * $opt(dist)}]
+        $position($id) setX_ $x
+        $position($id) setY_ $y
+        $position($id) setZ_ -100
+    }
+} else {
+    # ring of radius opt(dist)
+    set angle_step [expr {2.0 * $PI / $opt(nn)}]
+    for {set id 0} {$id < $opt(nn)} {incr id} {
+        set current_angle [expr {$id * $angle_step}]
+        $position($id) setX_ [expr {$center_x + $opt(dist) * cos($current_angle)}]
+        $position($id) setY_ [expr {$center_y + $opt(dist) * sin($current_angle)}]
+        $position($id) setZ_ -100
+    }
 }
-
-# Setup positions
-# for {set id 0} {$id < $opt(nn)} {incr id} {
-#     $position($id) setX_ [expr 1000*$id]
-#     $position($id) setY_ 0
-#     $position($id) setZ_ -100
-# }
 
 #####################
 # Start/Stop Timers #
@@ -323,8 +322,8 @@ proc finish {} {
     global ns opt cbr ipr
 
     puts "---------------------------------------------------------------------"
-    puts "All-to-All Dynamic Flooding Simulation (TDMA Base Parameters)"
-    puts "Number of Nodes     : $opt(nn)"
+    puts "All-to-All DFlood+ Simulation (TDMA Base Parameters)"
+    puts "Number of Nodes     : $opt(nn) ($opt(topo), [format %.1f $opt(dist)] m)"
     puts "Active Flows        : [expr {$opt(nn) * ($opt(nn) - 1)}]"
     puts "Packet Size         : $opt(pktsize) bytes"
     puts "CBR Period          : $opt(cbr_period) s"
