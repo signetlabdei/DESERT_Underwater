@@ -32,7 +32,7 @@
  * @author Mikhail Kuznetsov
  * @version 1.0.0
  *
- * \brief Implements UwDflooding class: DFlood (Rules 1-8).
+ * \brief Implements UwDflooding class: DFlood.
  *
  * DFlood: R. Otnes, S. Haavik, "Duplicate reduction with adaptive backoff for a
  * flooding-based underwater network protocol", OCEANS 2013 MTS/IEEE Bergen.
@@ -42,8 +42,6 @@
 #include "uwdflooding.h"
 #include "uwdflooding-hdr.h"
 
-#define uniform(a, b)                                                          \
-	((RNG::defaultrng()->uniform_double() * ((b) - (a)) + (a)))
 
 extern packet_t PT_UWDFLOODING;
 extern packet_t PT_UWDFLOODING_NOTIFICATION;
@@ -174,8 +172,7 @@ void UwDflooding::recv(Packet* p)
 				packet_state& state = packet_states_[iph->saddr()][ch->uid()];
 				if (!state.notified) {
 					state.notified = true;
-					Packet* notif
-						= Packet::alloc(); // all the headers are zeroed
+					Packet* notif = Packet::alloc();
 					hdr_cmn* ch_ = HDR_CMN(notif);
 					ch_->ptype() = PT_UWDFLOODING_NOTIFICATION;
 					ch_->uid() = ch->uid();
@@ -200,7 +197,6 @@ void UwDflooding::recv(Packet* p)
 				ch->size() -= sizeof(hdr_uwdflooding);
 				sendUp(p->copy());
 				ch->size() += sizeof(hdr_uwdflooding);
-
 				// SendDown: relay or not, by Rules 2-6
 				processCopy(p);
 				return;
@@ -266,21 +262,19 @@ void UwDflooding::processCopy(Packet* p)
 		rch->prev_hop_ = ipAddr_;
 		rch->next_hop() = UWIP_BROADCAST;
 		state.timer = new UwdfloodingHandler(this, relay);
-		state.timer->sched(uniform(t_min_, t_max_));
+		state.timer->sched(RNG::defaultrng()->uniform(t_min_, t_max_));
 	} else if (state.timer == nullptr) {
-		// already relayed or the relay cancelled: the duplicate is discarded
+		// already relayed or the relay canceled: the duplicate is discarded
 	} else if (flh->hop() < state.hop) {
 		// Rule 3: a duplicate with a lower hop counter (having travelled fewer
 		// hops) updates the hop counter of the packet to be forwarded.
 		state.hop = flh->hop();
 	} else if (flh->hop() > state.hop
 		&& Scheduler::instance().clock() - state.timestamp <= t_dupl_) {
-		// Rules 4-6: a duplicate with a higher hop counter received within
-		// t_dupl_ is counted. If nd > NDupl - r (r in (0,1)) the forwarding is
-		// discarded. NDupl may be non-integer: for nd = floor(NDupl) the
-		// forwarding is discarded with probability = fractional part.
+		// Rules 4-6: count duplicates with a higher hop counter within t_dupl_;
+		// cancel the relay if nd > NDupl - r, r ~ U(0,1)
 		state.nd++;
-		if (state.nd > n_dupl_ - uniform(0.0, 1.0)) {
+		if (state.nd > n_dupl_ - RNG::defaultrng()) {
 			state.timer->force_cancel();
 			Packet::free(
 				state.timer->pkt()); // cancel first, then free the stored copy
@@ -296,8 +290,6 @@ void UwDflooding::processCopy(Packet* p)
 void UwDflooding::doForward(Packet* p)
 {
 	hdr_uwdflooding* fh = HDR_UWDFLOODING(p);
-	// the state exists: it was created at the first copy, when the timer was
-	// set
 	packet_state& state
 		= packet_states_[HDR_UWIP(p)->saddr()][HDR_CMN(p)->uid()];
 	fh->hop() = state.hop + 1;

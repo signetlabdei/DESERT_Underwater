@@ -195,7 +195,6 @@ void UwCPFlooding::recv(Packet* p)
 				ch->size() -= hdr_uwcpflooding::bytes_;
 				sendUp(p->copy());
 				ch->size() += hdr_uwcpflooding::bytes_;
-
 				// SendDown: relay, cancel or restart the timer
 				processCopy(p);
 				return;
@@ -265,39 +264,33 @@ void UwCPFlooding::processCopy(Packet* p)
 	const rx_record& mine = my_records_[v];
 	double te = 0.0;
 	bool uncovered = false; // true if U(u) is not empty
-	for (std::map<uint8_t, double>::const_iterator it_nb
-		= link_quality_.begin();
-
-		it_nb != link_quality_.end(); ++it_nb) {
-		const uint8_t j = it_nb->first;
+	for (const std::pair<const uint8_t, double>& nb : link_quality_) {
+		const uint8_t j = nb.first;
 		double& cp_j = cp[j];
-		// Zhu et al., Formulas (1) and (2): CP_u(j) = 1 - (1 - CP_u(j)) * (1 -
-		// P_v(j|u)), P_v(j|u) = sum_i (B_vj(i) & B_vu(i)) / sum_i B_vu(i) over
-		// the 8 bits of j's report on v
-		if (j != v && cp_j < 1.0 && reported_records_.count(j)
-			&& reported_records_[j].count(v)) {
+		if (j != v && cp_j < 1.0 && (reported_records_.count(j) > 0)
+			&& (reported_records_[j].count(v) > 0)) {
+			// Zhu et al., (1)-(2): CP_u(j) = 1 - (1 - CP_u(j)) * (1 -
+			// P_v(j|u)), P_v(j|u) over the 8 transmissions of v in j's report
 			const rx_record& rep = reported_records_[j][v];
 			const int lag = static_cast<int8_t>(
 				static_cast<uint8_t>(mine.last - rep.last)); // mod 256
-			int den = 0;
-			int num = 0;
-			for (int i = 0; i < 8; ++i) {
-				const int idx
-					= lag + i; // bit of transmission rep.last - i in my record
-				const int b_vu = (idx >= 0 && idx < 64)
-					? static_cast<int>((mine.bits >> idx) & 1ull)
-					: 0; // u received v's transmission rep.last - i
-				const int b_vj
-					= static_cast<int>((rep.bits >> i) & 1ull); // j received it
-				den += b_vu;
-				num += b_vu & b_vj;
-			}
+			uint8_t b_vu = 0; // which of them u received
+			if (lag >= 0 && lag < 64) // j's report is older than the 64
+				// transmissions in my record
+					b_vu = static_cast<uint8_t>(mine.bits >> lag);
+			else if (lag < 0 && lag > -8) // all 8 transmissions in j's report
+				// are newer than my latest one
+					b_vu = static_cast<uint8_t>(mine.bits << -lag);
+			const uint8_t b_vj
+				= static_cast<uint8_t>(rep.bits); // which j received
+			const int den = __builtin_popcount(b_vu);
+			const int num = __builtin_popcount(b_vu & b_vj);
 			if (num > 0) // P_v(j|u) > 0
 				cp_j = 1.0
 					- (1.0 - cp_j) * (1.0 - static_cast<double>(num) / den);
-		}
+			}
 		if (cp_j < alpha_) {
-			te += it_nb->second * (1.0 - cp_j); // L(u,j) * (1 - CP_u(j))
+			te += nb.second * (1.0 - cp_j); // L(u,j) * (1 - CP_u(j))
 			uncovered = true;
 		}
 	}
@@ -331,9 +324,8 @@ void UwCPFlooding::processCopy(Packet* p)
 
 void UwCPFlooding::stampHeader(hdr_uwcpflooding* fh)
 {
-	// my transmission number (mod 256) and the record of the neighbour whose
-	// turn it is; nobody heard yet: no record, rec_node_ stays 0
-	// (Packet::alloc() zeroes the headers)
+	// Stamp my transmission number and the record of the next neighbor in
+	// turn; rec_node_ = 0 (no record) if no neighbor has been heard yet
 	fh->tx_seq_ = static_cast<uint8_t>(++tx_count_);
 	if (my_records_.empty())
 		return;
@@ -348,9 +340,7 @@ void UwCPFlooding::stampHeader(hdr_uwcpflooding* fh)
 
 void UwCPFlooding::doForward(Packet* p)
 {
-	// same header size as the previous sender's: ch->size() does not change
 	stampHeader(HDR_UWCPFLOODING(p));
-	// relayed; the handler is still inside expire(): do not delete it here
 	packet_states_[HDR_UWIP(p)->saddr()][HDR_CMN(p)->uid()].timer = nullptr;
 	packets_forwarded_++;
 	sendDown(p);

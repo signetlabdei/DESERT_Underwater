@@ -40,9 +40,6 @@
 #include "uwcpdflooding-hdr.h"
 #include "uwphysical.h"
 
-#define uniform(a, b)                                                          \
-	((RNG::defaultrng()->uniform_double() * ((b) - (a)) + (a)))
-
 int hdr_uwcpdflooding::offset_
 	= 0; /**< Offset used to access in
 			  <i>hdr_uwcpdflooding</i> packets header. */
@@ -155,9 +152,6 @@ void UwCPDflooding::recv(Packet* p)
 			// Notification from the destination: discard my pending relay of
 			// that packet.
 			if (ch->ptype() == PT_UWCPDFLOODING_NOTIFICATION) {
-				// the PER of a notification (a 2-byte frame) says nothing about
-				// L(u,v) for data frames: not used, but v is a neighbour (L =
-				// 0.5 if it is a new one)
 				link_quality_.insert(
 					std::make_pair(v, 0.5)); // no effect if v is already known
 				map_source_states::iterator it_src
@@ -246,7 +240,6 @@ void UwCPDflooding::recv(Packet* p)
 				ch->size() -= hdr_uwcpdflooding::bytes_;
 				sendUp(p->copy());
 				ch->size() += hdr_uwcpdflooding::bytes_;
-
 				// SendDown: relay, cancel or move the timer
 				processCopy(p);
 				return;
@@ -304,7 +297,7 @@ void UwCPDflooding::processCopy(Packet* p)
 	const bool first = (src_states.find(ch->uid()) == src_states.end());
 	packet_state& state = src_states[ch->uid()];
 	if (!first && state.timer == nullptr) {
-		// already relayed, or the relay cancelled: the duplicate is discarded
+		// already relayed, or the relay canceled: the duplicate is discarded
 		Packet::free(p);
 		return;
 	}
@@ -319,38 +312,33 @@ void UwCPDflooding::processCopy(Packet* p)
 	const rx_record& mine = my_records_[v];
 	double te = 0.0;
 	bool uncovered = false; // true if U(u) is not empty
-	for (std::map<uint8_t, double>::const_iterator it_nb
-		= link_quality_.begin();
-		it_nb != link_quality_.end(); ++it_nb) {
-		const uint8_t j = it_nb->first;
+	for (const std::pair<const uint8_t, double>& nb : link_quality_) {
+		const uint8_t j = nb.first;
 		double& cp_j = cp[j];
-		// Zhu et al., Formulas (1) and (2): CP_u(j) = 1 - (1 - CP_u(j)) * (1 -
-		// P_v(j|u)), P_v(j|u) = sum_i (B_vj(i) & B_vu(i)) / sum_i B_vu(i) over
-		// the 8 bits of j's report on v
-		if (j != v && cp_j < 1.0 && reported_records_.count(j)
-			&& reported_records_[j].count(v)) {
+		if (j != v && cp_j < 1.0 && (reported_records_.count(j) > 0)
+			&& (reported_records_[j].count(v) > 0)) {
+			// Zhu et al., (1)-(2): CP_u(j) = 1 - (1 - CP_u(j)) * (1 -
+			// P_v(j|u)), P_v(j|u) over the 8 transmissions of v in j's report
 			const rx_record& rep = reported_records_[j][v];
 			const int lag = static_cast<int8_t>(
 				static_cast<uint8_t>(mine.last - rep.last)); // mod 256
-			int den = 0;
-			int num = 0;
-			for (int i = 0; i < 8; ++i) {
-				const int idx
-					= lag + i; // bit of transmission rep.last - i in my record
-				const int b_vu = (idx >= 0 && idx < 64)
-					? static_cast<int>((mine.bits >> idx) & 1ull)
-					: 0; // u received v's transmission rep.last - i
-				const int b_vj
-					= static_cast<int>((rep.bits >> i) & 1ull); // j received it
-				den += b_vu;
-				num += b_vu & b_vj;
-			}
+			uint8_t b_vu = 0; // which of them u received
+			if (lag >= 0 && lag < 64) // j's report is older than the 64
+									  // transmissions in my record
+				b_vu = static_cast<uint8_t>(mine.bits >> lag);
+			else if (lag < 0 && lag > -8) // all 8 transmissions in j's report
+										  // are newer than my latest one
+				b_vu = static_cast<uint8_t>(mine.bits << -lag);
+			const uint8_t b_vj
+				= static_cast<uint8_t>(rep.bits); // which j received
+			const int den = __builtin_popcount(b_vu);
+			const int num = __builtin_popcount(b_vu & b_vj);
 			if (num > 0) // P_v(j|u) > 0
 				cp_j = 1.0
 					- (1.0 - cp_j) * (1.0 - static_cast<double>(num) / den);
 		}
 		if (cp_j < alpha_) {
-			te += it_nb->second * (1.0 - cp_j); // L(u,j) * (1 - CP_u(j))
+			te += nb.second * (1.0 - cp_j); // L(u,j) * (1 - CP_u(j))
 			uncovered = true;
 		}
 	}
@@ -359,7 +347,7 @@ void UwCPDflooding::processCopy(Packet* p)
 		// DFlood+: first copy, remember hop and time, draw the base delay
 		state.hop = flh->hop();
 		state.timestamp = Scheduler::instance().clock();
-		state.base = uniform(t_min_, t_max_);
+		state.base = RNG::defaultrng()->uniform(t_min_, t_max_);
 		// copy that will be sent when the timer fires (hop is set in doForward)
 		Packet* relay = p->copy();
 		hdr_cmn* rch = HDR_CMN(relay);
@@ -367,23 +355,22 @@ void UwCPDflooding::processCopy(Packet* p)
 		rch->prev_hop_ = ipAddr_;
 		rch->next_hop() = UWIP_BROADCAST;
 		HDR_UWCPDFLOODING(relay)->prev_prev_hop_ = v;
-		// the more uncovered neighbours I can reach, the earlier I transmit
 		state.timer = new UwcpdfloodingHandler(this, relay);
 		state.timer->sched(state.base / (1.0 + te));
 	} else {
 		bool cancel_now = false;
 		// DFlood+ on the duplicate
 		if (flh->hop() < state.hop) {
-			state.hop = flh->hop(); // it travelled fewer hops: update
+			state.hop = flh->hop(); // it traveled fewer hops: update
 		} else if (flh->hop() > state.hop
 			&& Scheduler::instance().clock() - state.timestamp <= t_dupl_) {
 			state.nd++; // counted duplicate
-			if (state.nd > n_dupl_
-					- uniform(
-						0.0, 1.0)) // nd > NDupl - r: discard the forwarding
+			if (state.nd
+				> n_dupl_ - RNG::defaultrng()) // nd > NDupl - r: discard the
+											   // forwarding
 				cancel_now = true;
 		}
-		// Collective Flooding: U(u) is empty, every known neighbour is covered
+		// Collective Flooding: U(u) is empty, every known neighbor is covered
 		if (!uncovered)
 			cancel_now = true;
 
@@ -394,9 +381,7 @@ void UwCPDflooding::processCopy(Packet* p)
 			delete state.timer;
 			state.timer = nullptr;
 		} else {
-			// keep the base delay, divided by (1 + TE) of the new situation;
-			// the countdown started at the first copy, so never earlier than
-			// now
+			// Relay at timestamp + base/(1 + TE); at once if that time is past
 			state.timer->resched(std::max(0.001,
 				state.timestamp + state.base / (1.0 + te)
 					- Scheduler::instance().clock()));
@@ -407,9 +392,8 @@ void UwCPDflooding::processCopy(Packet* p)
 
 void UwCPDflooding::stampHeader(hdr_uwcpdflooding* fh)
 {
-	// my transmission number (mod 256) and the record of the neighbour whose
-	// turn it is; nobody heard yet: no record, rec_node_ stays 0
-	// (Packet::alloc() zeroes the headers)
+	// Stamp my transmission number and the record of the next neighbor in
+	// turn; rec_node_ = 0 (no record) if no neighbor has been heard yet
 	fh->tx_seq_ = static_cast<uint8_t>(++tx_count_);
 	if (my_records_.empty())
 		return;
@@ -425,10 +409,7 @@ void UwCPDflooding::stampHeader(hdr_uwcpdflooding* fh)
 void UwCPDflooding::doForward(Packet* p)
 {
 	hdr_uwcpdflooding* fh = HDR_UWCPDFLOODING(p);
-	// same header size as the previous sender's: ch->size() does not change
 	stampHeader(fh);
-	// the state exists: it was created at the first copy, when the timer was
-	// set
 	packet_state& state
 		= packet_states_[HDR_UWIP(p)->saddr()][HDR_CMN(p)->uid()];
 	fh->hop() = state.hop + 1;

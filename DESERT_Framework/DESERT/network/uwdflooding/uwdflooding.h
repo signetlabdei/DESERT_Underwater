@@ -32,7 +32,7 @@
  * @author Mikhail Kuznetsov
  * @version 1.0.0
  *
- * \brief Implements UwDflooding class: DFlood (Rules 1-8).
+ * \brief Implements UwDflooding class: DFlood.
  *
  * DFlood: R. Otnes, S. Haavik, "Duplicate reduction with adaptive backoff for a
  * flooding-based underwater network protocol", OCEANS 2013 MTS/IEEE Bergen.
