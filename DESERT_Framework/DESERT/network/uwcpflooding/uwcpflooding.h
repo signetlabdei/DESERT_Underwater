@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2017 Regents of the SIGNET lab, University of Padova.
+// Copyright (c) 2026 Regents of the SIGNET lab, University of Padova.
 // All rights reserved.
 //
 // Redistribution and use in source and binary forms, with or without
@@ -28,12 +28,12 @@
 //
 
 /**
- * @file   uwcpflooding.cpp
- * @author Kuznetsov Mikhail
+ * @file   uwcpflooding.h
+ * @author Mikhail Kuznetsov
  * @version 1.0.0
  *
- * \brief Implements UwCPFlooding class: Collective Flooding (Zhu et al.,
- * NSDI'10).
+ * \brief CP-Flood: Collective Flooding (Zhu et al., NSDI'10) for underwater
+ * networks.
  *
  */
 
@@ -111,75 +111,74 @@ private:
 	 * State of one packet on this node. A packet is identified by the pair
 	 * (source address, uid).
 	 */
-	struct packet_state {
-		UwCPFloodingHandler *timer = nullptr; /**< Relay timer; after the first
-												 copy nullptr means the packet
-												 is already relayed or not
-												 relayed at all. */
-		std::map<uint8_t, double> coverage; /**< Coverage probability CP_u(k)
-											   of this packet for every
-											   neighbour k. */
+	struct PacketState {
+		UwCPFloodingHandler *timer_ = nullptr; /**< Relay timer; after the
+												  first copy nullptr means the
+												  packet is already relayed or
+												  not relayed at all. */
+		std::map<uint8_t, double> coverage_; /**< Coverage probability CP_u(k)
+												of this packet for every
+												neighbor k. */
 	};
 
 	/**
 	 * Reception record of the transmissions of one node: a bitmap and the
 	 * transmission number its bit 0 refers to.
 	 */
-	struct rx_record {
-		uint16_t last = 0; /**< Number of the newest transmission received:
-							  bit 0 of bits refers to it. */
-		uint64_t bits = 0; /**< Bit i is 1 if transmission last - i was
-							  received. */
+	struct RxRecord {
+		uint16_t last_ = 0; /**< Number of the newest transmission received:
+							   bit 0 of bits_ refers to it. */
+		uint64_t bits_ = 0; /**< Bit i is 1 if transmission last_ - i was
+							   received. */
 	};
 
-	uint8_t ipAddr_; /**< IP address of this node. */
+	uint8_t ip_addr_; /**< IP address of this node. */
 	long packets_forwarded_; /**< Number of packets relayed by this module. */
 	double backoff_; /**< T_b: the relay delay is backoff_ / (1 + TE) [s]. */
-	double alpha_; /**< Neighbour k is covered if CP_u(k) >= alpha_. */
-	int min_known_; /**< m: a first copy is not relayed because all neighbours
-					   are covered only if at least m neighbours are known. */
+	double alpha_; /**< Neighbor k is covered if CP_u(k) >= alpha_. */
+	int min_known_; /**< m: a first copy is not relayed because all neighbors
+					     are covered only if at least m neighbors are known. */
 	uint16_t tx_count_; /**< Number of data transmissions of this node so far;
-						   tx_seq_ carries it mod 256. */
+						     tx_seq_ carries it mod 256. */
 
-	typedef std::map<uint16_t, packet_state>
-			map_packet_states; /**< Typedef for the states of the packets of
-								  one source (uid, packet_state). */
-	typedef std::map<uint8_t, map_packet_states>
-			map_source_states; /**< Typedef for the states of the packets of
-								  all sources (saddr, map_packet_states). */
-	map_source_states packet_states_; /**< States of all the packets received
+	typedef std::map<uint16_t, PacketState>
+			PacketStateMap; /**< Typedef for the states of the packets of
+								    one source (uid, PacketState). */
+	typedef std::map<uint8_t, PacketStateMap>
+			SourceStateMap; /**< Typedef for the states of the packets of
+								    all sources (saddr, PacketStateMap). */
+	SourceStateMap packet_states_; /**< States of all the packets received
 										 by this node. */
 
 	std::map<uint8_t, double> link_quality_; /**< Link quality L(u,v) of every
-												neighbour v; its keys are the
-												neighbour set N(u). */
+												neighbor v; its keys are the
+												neighbor set N(u). */
 
-	typedef std::map<uint8_t, rx_record>
-			map_rx_records; /**< Typedef for the reception records of the
-							   neighbours (v, rx_record). */
-	map_rx_records my_records_; /**< Which transmissions of every neighbour v
+	typedef std::map<uint8_t, RxRecord>
+			RxRecordMap; /**< Typedef for the reception records of the
+							   neighbors (v, RxRecord). */
+	RxRecordMap my_records_; /**< Which transmissions of every neighbor v
 								   this node received. */
-	std::map<uint8_t, map_rx_records>
-			reported_records_; /**< Records reported by every neighbour k:
+	std::map<uint8_t, RxRecordMap>
+			reported_records_; /**< Records reported by every neighbor k:
 								  which transmissions of v node k received. */
-	map_rx_records::const_iterator
-			next_report_; /**< Neighbour whose record is attached to the next
+	RxRecordMap::const_iterator
+			next_report_; /**< Neighbor whose record is attached to the next
 							 transmission; it goes round my_records_. */
 
 	/**
-	 * Copy constructor declared as private. It is not possible to create a new
-	 * UwCPFlooding object passing to its constructor another UwCPFlooding
-	 * object: packet_states_ holds raw pointers to the timers and to the
-	 * stored packets, a copy would free them twice.
-	 *
-	 * @param UwCPFlooding& UwCPFlooding object.
+	 * Copy constructor deleted: a UwCPFlooding object cannot be copied.
 	 */
 	UwCPFlooding(const UwCPFlooding &) = delete;
+
+	/**
+	 * Copy assignment deleted: a UwCPFlooding object cannot be copied.
+	 */
 	UwCPFlooding &operator=(const UwCPFlooding &) = delete;
 
 	/**
 	 * Decides on a copy of a packet to relay: relay, cancel or restart the
-	 * timer, from the coverage of the neighbours.
+	 * timer, from the coverage of the neighbors.
 	 *
 	 * @param p Received copy; it is freed.
 	 */
@@ -187,7 +186,7 @@ private:
 
 	/**
 	 * Writes in the header the transmission number of this node and the
-	 * reception record of the neighbour whose turn it is.
+	 * reception record of the neighbor whose turn it is.
 	 *
 	 * @param fh Header of the packet to send.
 	 */
@@ -218,7 +217,7 @@ public:
 	/**
 	 * Destructor of UwCPFloodingHandler class.
 	 */
-	virtual ~UwCPFloodingHandler();
+	~UwCPFloodingHandler() = default;
 
 	/**
 	 * Returns the stored copy of the packet.

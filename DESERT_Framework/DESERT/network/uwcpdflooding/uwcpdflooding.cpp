@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2017 Regents of the SIGNET lab, University of Padova.
+// Copyright (c) 2026 Regents of the SIGNET lab, University of Padova.
 // All rights reserved.
 //
 // Redistribution and use in source and binary forms, with or without
@@ -29,10 +29,11 @@
 
 /**
  * @file   uwcpdflooding.cpp
- * @author Kuznetsov Mikhail
+ * @author Mikhail Kuznetsov
  * @version 1.0.0
  *
- * \brief Implements UwCPDflooding class: DFlood + Collective Flooding.
+ * \brief Implements UwCPDflooding class: DFlood with the coverage estimate of
+ * Collective Flooding.
  *
  */
 
@@ -40,60 +41,65 @@
 #include "uwcpdflooding-hdr.h"
 #include "uwphysical.h"
 
-int hdr_uwcpdflooding::offset_
-	= 0; /**< Offset used to access in
-			  <i>hdr_uwcpdflooding</i> packets header. */
+int hdr_uwcpdflooding::offset_ =
+		0; /**< Offset used to access in
+				<i>hdr_uwcpdflooding</i> packets header. */
 const int hdr_uwcpdflooding::bytes_;
 
 /**
  * Adds the module for UwCPDflooding in ns2.
  */
-static class UwCPDfloodingModuleClass : public TclClass {
+static class UwCPDfloodingModuleClass : public TclClass
+{
 public:
 	UwCPDfloodingModuleClass()
 		: TclClass("Module/UW/CPDFLOODING")
 	{
 	}
 
-	TclObject* create(int, const char* const*) { return (new UwCPDflooding()); }
+	TclObject *
+	create(int, const char *const *)
+	{
+		return (new UwCPDflooding());
+	}
 } class_module_uwcpdflooding;
 
 /**
  * Adds the header for <i>hdr_uwcpdflooding</i> packets in ns2.
  */
-static class UwCPDfloodingPktClass : public PacketHeaderClass {
+static class UwCPDfloodingPktClass : public PacketHeaderClass
+{
 public:
 	UwCPDfloodingPktClass()
 		: PacketHeaderClass(
-			  "PacketHeader/CPDFLOODING", sizeof(hdr_uwcpdflooding))
+				  "PacketHeader/CPDFLOODING", sizeof(hdr_uwcpdflooding))
 	{
 		this->bind();
 		bind_offset(&hdr_uwcpdflooding::offset_);
 	}
 } class_uwcpdflooding_pkt;
 
-UwcpdfloodingHandler::UwcpdfloodingHandler(UwCPDflooding* m, Packet* p)
+UwcpdfloodingHandler::UwcpdfloodingHandler(UwCPDflooding *m, Packet *p)
 	: TimerHandler()
 	, module_(m)
 	, pkt_(p)
 {
 } /* UwcpdfloodingHandler::UwcpdfloodingHandler */
 
-UwcpdfloodingHandler::~UwcpdfloodingHandler() {
-} /* UwcpdfloodingHandler::~UwcpdfloodingHandler */
-
-void UwcpdfloodingHandler::expire(Event* e)
+void
+UwcpdfloodingHandler::expire(Event *e)
 {
 	module_->doForward(pkt_);
 } /* UwcpdfloodingHandler::expire */
 
-Packet* UwcpdfloodingHandler::pkt() const
+Packet *
+UwcpdfloodingHandler::pkt() const
 {
 	return pkt_;
 } /* UwcpdfloodingHandler::pkt */
 
 UwCPDflooding::UwCPDflooding()
-	: ipAddr_(0)
+	: ip_addr_(0)
 	, packets_forwarded_(0)
 	, t_min_(5.0)
 	, t_max_(65.0)
@@ -110,16 +116,20 @@ UwCPDflooding::UwCPDflooding()
 	bind("alpha_", &alpha_);
 } /* UwCPDflooding::UwCPDflooding */
 
-UwCPDflooding::~UwCPDflooding() { } /* UwCPDflooding::~UwCPDflooding */
+UwCPDflooding::~UwCPDflooding()
+{
+} /* UwCPDflooding::~UwCPDflooding */
 
-int UwCPDflooding::recvAsyncClMsg(ClMessage* m)
+int
+UwCPDflooding::recvAsyncClMsg(ClMessage *m)
 {
 	return Module::recvAsyncClMsg(m);
 } /* UwCPDflooding::recvAsyncClMsg */
 
-int UwCPDflooding::command(int argc, const char* const* argv)
+int
+UwCPDflooding::command(int argc, const char *const *argv)
 {
-	Tcl& tcl = Tcl::instance();
+	Tcl &tcl = Tcl::instance();
 
 	if (argc == 2) {
 		if (strcasecmp(argv[1], "getpacketsforwarded") == 0) {
@@ -128,8 +138,8 @@ int UwCPDflooding::command(int argc, const char* const* argv)
 		}
 	} else if (argc == 3) {
 		if (strcasecmp(argv[1], "addr") == 0) {
-			ipAddr_ = static_cast<uint8_t>(atoi(argv[2]));
-			if (ipAddr_ == 0) {
+			ip_addr_ = static_cast<uint8_t>(atoi(argv[2]));
+			if (ip_addr_ == 0) {
 				fprintf(stderr, "0 is not a valid IP address");
 				return TCL_ERROR;
 			}
@@ -139,11 +149,12 @@ int UwCPDflooding::command(int argc, const char* const* argv)
 	return Module::command(argc, argv);
 } /* UwCPDflooding::command */
 
-void UwCPDflooding::recv(Packet* p)
+void
+UwCPDflooding::recv(Packet *p)
 {
-	hdr_cmn* ch = HDR_CMN(p);
-	hdr_uwip* iph = HDR_UWIP(p);
-	hdr_uwcpdflooding* flh = HDR_UWCPDFLOODING(p);
+	hdr_cmn *ch = HDR_CMN(p);
+	hdr_uwip *iph = HDR_UWIP(p);
+	hdr_uwcpdflooding *flh = HDR_UWCPDFLOODING(p);
 
 	if (!ch->error()) {
 		if (ch->direction() == hdr_cmn::UP) {
@@ -152,21 +163,20 @@ void UwCPDflooding::recv(Packet* p)
 			// Notification from the destination: discard my pending relay of
 			// that packet.
 			if (ch->ptype() == PT_UWCPDFLOODING_NOTIFICATION) {
-				link_quality_.insert(
-					std::make_pair(v, 0.5)); // no effect if v is already known
-				map_source_states::iterator it_src
-					= packet_states_.find(iph->saddr());
+				// no effect if v is already known
+				link_quality_.insert(std::make_pair(v, 0.5));
+				SourceStateMap::iterator it_src =
+						packet_states_.find(iph->saddr());
 				if (it_src != packet_states_.end()) {
-					map_packet_states::iterator it_pkt
-						= it_src->second.find(ch->uid());
-					if (it_pkt != it_src->second.end()
-						&& it_pkt->second.timer != nullptr) {
-						it_pkt->second.timer->force_cancel();
-						Packet::free(it_pkt->second.timer
-								->pkt()); // cancel first, then free the stored
-										  // copy
-						delete it_pkt->second.timer;
-						it_pkt->second.timer = nullptr;
+					PacketStateMap::iterator it_pkt =
+							it_src->second.find(ch->uid());
+					if (it_pkt != it_src->second.end() &&
+							it_pkt->second.timer_ != nullptr) {
+						it_pkt->second.timer_->force_cancel();
+						// cancel first, then free the stored copy
+						Packet::free(it_pkt->second.timer_->pkt());
+						delete it_pkt->second.timer_;
+						it_pkt->second.timer_ = nullptr;
 					}
 				}
 				Packet::free(p);
@@ -176,62 +186,62 @@ void UwCPDflooding::recv(Packet* p)
 			// L(u,v) = 1 - PER of this frame, computed by the PHY in endRx()
 			ClMsgStats stats_msg(1, BROADCAST); // layer 1 = PHY
 			sendSyncClMsg(&stats_msg);
-			const UwPhysicalStats* phy_stats
-				= dynamic_cast<const UwPhysicalStats*>(stats_msg.getStats());
+			const UwPhysicalStats *phy_stats =
+					dynamic_cast<const UwPhysicalStats *>(stats_msg.getStats());
 			if (phy_stats != nullptr)
 				link_quality_[v] = 1.0 - phy_stats->last_per;
 
-			// My record of v: bit i = transmission (last - i) of v received, 64
-			// kept.
-			map_rx_records::iterator it_rec = my_records_.find(v);
+			// My record of v: bit i = transmission (last_ - i) of v received,
+			// 64 kept.
+			RxRecordMap::iterator it_rec = my_records_.find(v);
 			if (it_rec == my_records_.end()) { // first frame heard from v
-				my_records_[v].last = flh->tx_seq_;
-				my_records_[v].bits = 1ull;
+				my_records_[v].last_ = flh->tx_seq_;
+				my_records_[v].bits_ = 1ull;
 			} else {
 				// newer by diff transmissions, mod 256 (right while v's frames
 				// are < 128 apart)
-				const int diff = static_cast<int8_t>(
-					static_cast<uint8_t>(flh->tx_seq_ - it_rec->second.last));
+				const int diff = static_cast<int8_t>(static_cast<uint8_t>(
+						flh->tx_seq_ - it_rec->second.last_));
 				if (diff > 0) {
-					it_rec->second.bits
-						= ((diff >= 64) ? 0ull : (it_rec->second.bits << diff))
-						| 1ull;
-					it_rec->second.last = flh->tx_seq_;
+					it_rec->second.bits_ =
+							((diff >= 64) ? 0ull
+										  : (it_rec->second.bits_ << diff)) |
+							1ull;
+					it_rec->second.last_ = flh->tx_seq_;
 				}
 			}
 			// The record attached by v: which transmissions of rec_node_ v
 			// received.
 			if (flh->rec_node_ != 0) {
-				rx_record& reported = reported_records_[v][flh->rec_node_];
-				reported.last = flh->rec_last_;
-				reported.bits = flh->rec_map_;
+				RxRecord &reported = reported_records_[v][flh->rec_node_];
+				reported.last_ = flh->rec_last_;
+				reported.bits_ = flh->rec_map_;
 			}
 
 			if (iph->daddr() == 0) {
 				std::cerr << "Destination address not set." << std::endl;
 				Packet::free(p);
 				return;
-			} else if (iph->daddr() == ipAddr_) {
+			} else if (iph->daddr() == ip_addr_) {
 				// one notification per packet, then deliver
-				packet_state& state = packet_states_[iph->saddr()][ch->uid()];
-				if (!state.notified) {
-					state.notified = true;
-					Packet* notif
-						= Packet::alloc(); // all the headers are zeroed
-					hdr_cmn* ch_ = HDR_CMN(notif);
+				PacketState &state = packet_states_[iph->saddr()][ch->uid()];
+				if (!state.notified_) {
+					state.notified_ = true;
+					Packet *notif = Packet::alloc(); // all headers are zeroed
+					hdr_cmn *ch_ = HDR_CMN(notif);
 					ch_->ptype() = PT_UWCPDFLOODING_NOTIFICATION;
 					ch_->uid() = ch->uid();
 					ch_->direction() = hdr_cmn::DOWN;
-					ch_->prev_hop_ = ipAddr_;
+					ch_->prev_hop_ = ip_addr_;
 					ch_->next_hop() = UWIP_BROADCAST;
-					hdr_uwip* iph_ = HDR_UWIP(notif);
+					hdr_uwip *iph_ = HDR_UWIP(notif);
 					iph_->saddr() = iph->saddr();
 					iph_->daddr() = UWIP_BROADCAST;
 					sendDown(notif);
 				}
 				sendUp(p);
 				return;
-			} else if (iph->saddr() == ipAddr_) {
+			} else if (iph->saddr() == ip_addr_) {
 				// I am the source: free.
 				Packet::free(p);
 				return;
@@ -243,7 +253,7 @@ void UwCPDflooding::recv(Packet* p)
 				// SendDown: relay, cancel or move the timer
 				processCopy(p);
 				return;
-			} else if (iph->daddr() != ipAddr_) {
+			} else if (iph->daddr() != ip_addr_) {
 				// SendDown: relay, cancel or move the timer
 				processCopy(p);
 				return;
@@ -258,13 +268,13 @@ void UwCPDflooding::recv(Packet* p)
 				Packet::free(p);
 				return;
 			}
-			if (iph->daddr() == ipAddr_) {
+			if (iph->daddr() == ip_addr_) {
 				sendUp(p);
 				return;
-			} else { // iph->daddr() != ipAddr_
+			} else { // iph->daddr() != ip_addr_
 				// new packet from the application: sent immediately with hop
-				// counter 1 (DFlood+)
-				ch->prev_hop_ = ipAddr_;
+				// counter 1 (DFlood)
+				ch->prev_hop_ = ip_addr_;
 				ch->next_hop() = UWIP_BROADCAST;
 				ch->size() += hdr_uwcpdflooding::bytes_;
 				flh->prev_prev_hop_ = 0;
@@ -284,58 +294,59 @@ void UwCPDflooding::recv(Packet* p)
 	}
 } /* UwCPDflooding::recv */
 
-void UwCPDflooding::processCopy(Packet* p)
+void
+UwCPDflooding::processCopy(Packet *p)
 {
-	hdr_cmn* ch = HDR_CMN(p);
-	hdr_uwip* iph = HDR_UWIP(p);
-	hdr_uwcpdflooding* flh = HDR_UWCPDFLOODING(p);
+	hdr_cmn *ch = HDR_CMN(p);
+	hdr_uwip *iph = HDR_UWIP(p);
+	hdr_uwcpdflooding *flh = HDR_UWCPDFLOODING(p);
 	const uint8_t v = ch->prev_hop_; // node that transmitted this copy
-	const uint8_t k = flh->prev_prev_hop_; // node from which v received it, 0
-										   // if v is the source
+	// node from which v received it, 0 if v is the source
+	const uint8_t k = flh->prev_prev_hop_;
 
-	map_packet_states& src_states = packet_states_[iph->saddr()];
+	PacketStateMap &src_states = packet_states_[iph->saddr()];
 	const bool first = (src_states.find(ch->uid()) == src_states.end());
-	packet_state& state = src_states[ch->uid()];
-	if (!first && state.timer == nullptr) {
+	PacketState &state = src_states[ch->uid()];
+	if (!first && state.timer_ == nullptr) {
 		// already relayed, or the relay canceled: the duplicate is discarded
 		Packet::free(p);
 		return;
 	}
 
 	// CP_u(.) of this packet and TE(u)
-	std::map<uint8_t, double>& cp = state.coverage;
+	std::map<uint8_t, double> &cp = state.coverage_;
 	cp[v] = 1.0; // v has the packet
 	cp[iph->saddr()] = 1.0; // so does the source
 	if (k != 0)
 		cp[k] = 1.0; // and k, from which v received it
 
-	const rx_record& mine = my_records_[v];
+	const RxRecord &mine = my_records_[v];
 	double te = 0.0;
 	bool uncovered = false; // true if U(u) is not empty
-	for (const std::pair<const uint8_t, double>& nb : link_quality_) {
+	for (const std::pair<const uint8_t, double> &nb : link_quality_) {
 		const uint8_t j = nb.first;
-		double& cp_j = cp[j];
-		if (j != v && cp_j < 1.0 && (reported_records_.count(j) > 0)
-			&& (reported_records_[j].count(v) > 0)) {
+		double &cp_j = cp[j];
+		if (j != v && cp_j < 1.0 && (reported_records_.count(j) > 0) &&
+				(reported_records_[j].count(v) > 0)) {
 			// Zhu et al., (1)-(2): CP_u(j) = 1 - (1 - CP_u(j)) * (1 -
 			// P_v(j|u)), P_v(j|u) over the 8 transmissions of v in j's report
-			const rx_record& rep = reported_records_[j][v];
+			const RxRecord &rep = reported_records_[j][v];
 			const int lag = static_cast<int8_t>(
-				static_cast<uint8_t>(mine.last - rep.last)); // mod 256
-			uint8_t b_vu = 0; // which of them u received
-			if (lag >= 0 && lag < 64) // j's report is older than the 64
-									  // transmissions in my record
-				b_vu = static_cast<uint8_t>(mine.bits >> lag);
-			else if (lag < 0 && lag > -8) // all 8 transmissions in j's report
-										  // are newer than my latest one
-				b_vu = static_cast<uint8_t>(mine.bits << -lag);
-			const uint8_t b_vj
-				= static_cast<uint8_t>(rep.bits); // which j received
+					static_cast<uint8_t>(mine.last_ - rep.last_)); // mod 256
+			// which of them u received; none if j's report is older than the
+			// 64 transmissions in my record (lag >= 64) or all 8 are newer
+			// than my latest one (lag <= -8)
+			uint8_t b_vu = 0;
+			if (lag >= 0 && lag < 64)
+				b_vu = static_cast<uint8_t>(mine.bits_ >> lag);
+			else if (lag < 0 && lag > -8)
+				b_vu = static_cast<uint8_t>(mine.bits_ << -lag);
+			const uint8_t b_vj = static_cast<uint8_t>(rep.bits_); // which j got
 			const int den = __builtin_popcount(b_vu);
 			const int num = __builtin_popcount(b_vu & b_vj);
 			if (num > 0) // P_v(j|u) > 0
-				cp_j = 1.0
-					- (1.0 - cp_j) * (1.0 - static_cast<double>(num) / den);
+				cp_j = 1.0 -
+						(1.0 - cp_j) * (1.0 - static_cast<double>(num) / den);
 		}
 		if (cp_j < alpha_) {
 			te += nb.second * (1.0 - cp_j); // L(u,j) * (1 - CP_u(j))
@@ -344,30 +355,29 @@ void UwCPDflooding::processCopy(Packet* p)
 	}
 
 	if (first) {
-		// DFlood+: first copy, remember hop and time, draw the base delay
-		state.hop = flh->hop();
-		state.timestamp = Scheduler::instance().clock();
-		state.base = RNG::defaultrng()->uniform(t_min_, t_max_);
+		// DFlood: first copy, remember hop and time, draw the base delay
+		state.hop_ = flh->hop();
+		state.timestamp_ = Scheduler::instance().clock();
+		state.base_ = RNG::defaultrng()->uniform(t_min_, t_max_);
 		// copy that will be sent when the timer fires (hop is set in doForward)
-		Packet* relay = p->copy();
-		hdr_cmn* rch = HDR_CMN(relay);
+		Packet *relay = p->copy();
+		hdr_cmn *rch = HDR_CMN(relay);
 		rch->direction() = hdr_cmn::DOWN;
-		rch->prev_hop_ = ipAddr_;
+		rch->prev_hop_ = ip_addr_;
 		rch->next_hop() = UWIP_BROADCAST;
 		HDR_UWCPDFLOODING(relay)->prev_prev_hop_ = v;
-		state.timer = new UwcpdfloodingHandler(this, relay);
-		state.timer->sched(state.base / (1.0 + te));
+		state.timer_ = new UwcpdfloodingHandler(this, relay);
+		state.timer_->sched(state.base_ / (1.0 + te));
 	} else {
 		bool cancel_now = false;
-		// DFlood+ on the duplicate
-		if (flh->hop() < state.hop) {
-			state.hop = flh->hop(); // it traveled fewer hops: update
-		} else if (flh->hop() > state.hop
-			&& Scheduler::instance().clock() - state.timestamp <= t_dupl_) {
-			state.nd++; // counted duplicate
-			if (state.nd
-				> n_dupl_ - RNG::defaultrng()->uniform_double()) // nd > NDupl - r: discard the
-											   // forwarding
+		// DFlood on the duplicate
+		if (flh->hop() < state.hop_) {
+			state.hop_ = flh->hop(); // it traveled fewer hops: update
+		} else if (flh->hop() > state.hop_ &&
+				Scheduler::instance().clock() - state.timestamp_ <= t_dupl_) {
+			state.nd_++; // counted duplicate
+			// nd > NDupl - r, r ~ U(0,1): discard the forwarding
+			if (state.nd_ > n_dupl_ - RNG::defaultrng()->uniform_double())
 				cancel_now = true;
 		}
 		// Collective Flooding: U(u) is empty, every known neighbor is covered
@@ -375,22 +385,23 @@ void UwCPDflooding::processCopy(Packet* p)
 			cancel_now = true;
 
 		if (cancel_now) {
-			state.timer->force_cancel();
-			Packet::free(
-				state.timer->pkt()); // cancel first, then free the stored copy
-			delete state.timer;
-			state.timer = nullptr;
+			state.timer_->force_cancel();
+			// cancel first, then free the stored copy
+			Packet::free(state.timer_->pkt());
+			delete state.timer_;
+			state.timer_ = nullptr;
 		} else {
 			// Relay at timestamp + base/(1 + TE); at once if that time is past
-			state.timer->resched(std::max(0.001,
-				state.timestamp + state.base / (1.0 + te)
-					- Scheduler::instance().clock()));
+			state.timer_->resched(std::max(0.001,
+					state.timestamp_ + state.base_ / (1.0 + te) -
+							Scheduler::instance().clock()));
 		}
 	}
 	Packet::free(p);
 } /* UwCPDflooding::processCopy */
 
-void UwCPDflooding::stampHeader(hdr_uwcpdflooding* fh)
+void
+UwCPDflooding::stampHeader(hdr_uwcpdflooding *fh)
 {
 	// Stamp my transmission number and the record of the next neighbor in
 	// turn; rec_node_ = 0 (no record) if no neighbor has been heard yet
@@ -400,21 +411,22 @@ void UwCPDflooding::stampHeader(hdr_uwcpdflooding* fh)
 	if (next_report_ == my_records_.end())
 		next_report_ = my_records_.begin(); // std::map does not wrap around
 	fh->rec_node_ = next_report_->first;
-	fh->rec_last_ = static_cast<uint8_t>(next_report_->second.last);
-	fh->rec_map_ = static_cast<uint8_t>(
-		next_report_->second.bits); // the 8 newest transmissions
+	fh->rec_last_ = static_cast<uint8_t>(next_report_->second.last_);
+	// the 8 newest transmissions
+	fh->rec_map_ = static_cast<uint8_t>(next_report_->second.bits_);
 	++next_report_;
 } /* UwCPDflooding::stampHeader */
 
-void UwCPDflooding::doForward(Packet* p)
+void
+UwCPDflooding::doForward(Packet *p)
 {
-	hdr_uwcpdflooding* fh = HDR_UWCPDFLOODING(p);
+	hdr_uwcpdflooding *fh = HDR_UWCPDFLOODING(p);
 	stampHeader(fh);
-	packet_state& state
-		= packet_states_[HDR_UWIP(p)->saddr()][HDR_CMN(p)->uid()];
-	fh->hop() = state.hop + 1;
-	state.timer = nullptr; // relayed; the handler is still inside expire(): do
-						   // not delete it here
+	PacketState &state =
+			packet_states_[HDR_UWIP(p)->saddr()][HDR_CMN(p)->uid()];
+	fh->hop() = state.hop_ + 1;
+	// relayed; the handler is still inside expire(): do not delete it here
+	state.timer_ = nullptr;
 	packets_forwarded_++;
 	sendDown(p);
 } /* UwCPDflooding::doForward */

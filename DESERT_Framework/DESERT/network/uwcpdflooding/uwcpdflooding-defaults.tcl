@@ -31,7 +31,7 @@
 
 PacketHeaderManager set tab_(PacketHeader/CPDFLOODING) 1
 
-Module/UW/CPDFLOODING set debug_ 0     ;# bound by the ns base class
+Module/UW/CPDFLOODING set debug_      0     ;# bound by the ns base class
 Module/UW/CPDFLOODING set t_min_      5     ;# minimum base delay before a relay (s)
 Module/UW/CPDFLOODING set t_max_      65    ;# maximum base delay before a relay (s)
 Module/UW/CPDFLOODING set n_dupl_     2.5   ;# threshold on the number of duplicates (may be non-integer)

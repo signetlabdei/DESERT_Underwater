@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2017 Regents of the SIGNET lab, University of Padova.
+// Copyright (c) 2026 Regents of the SIGNET lab, University of Padova.
 // All rights reserved.
 //
 // Redistribution and use in source and binary forms, with or without
@@ -42,7 +42,6 @@
 #include "uwdflooding.h"
 #include "uwdflooding-hdr.h"
 
-
 extern packet_t PT_UWDFLOODING;
 extern packet_t PT_UWDFLOODING_NOTIFICATION;
 
@@ -52,20 +51,26 @@ int hdr_uwdflooding::offset_ = 0; /**< Offset used to access in
 /**
  * Adds the module for UwDflooding in ns2.
  */
-static class UwDfloodingModuleClass : public TclClass {
+static class UwDfloodingModuleClass : public TclClass
+{
 public:
 	UwDfloodingModuleClass()
 		: TclClass("Module/UW/DFLOODING")
 	{
 	}
 
-	TclObject* create(int, const char* const*) { return (new UwDflooding()); }
+	TclObject *
+	create(int, const char *const *)
+	{
+		return (new UwDflooding());
+	}
 } class_module_uwdflooding;
 
 /**
  * Adds the header for <i>hdr_uwdflooding</i> packets in ns2.
  */
-static class UwDfloodingPktClass : public PacketHeaderClass {
+static class UwDfloodingPktClass : public PacketHeaderClass
+{
 public:
 	UwDfloodingPktClass()
 		: PacketHeaderClass("PacketHeader/DFLOODING", sizeof(hdr_uwdflooding))
@@ -75,28 +80,27 @@ public:
 	}
 } class_uwdflooding_pkt;
 
-UwdfloodingHandler::UwdfloodingHandler(UwDflooding* m, Packet* p)
+UwdfloodingHandler::UwdfloodingHandler(UwDflooding *m, Packet *p)
 	: TimerHandler()
 	, module_(m)
 	, pkt_(p)
 {
 } /* UwdfloodingHandler::UwdfloodingHandler */
 
-UwdfloodingHandler::~UwdfloodingHandler() {
-} /* UwdfloodingHandler::~UwdfloodingHandler */
-
-void UwdfloodingHandler::expire(Event* e)
+void
+UwdfloodingHandler::expire(Event *e)
 {
 	module_->doForward(pkt_);
 } /* UwdfloodingHandler::expire */
 
-Packet* UwdfloodingHandler::pkt() const
+Packet *
+UwdfloodingHandler::pkt() const
 {
 	return pkt_;
 } /* UwdfloodingHandler::pkt */
 
 UwDflooding::UwDflooding()
-	: ipAddr_(0)
+	: ip_addr_(0)
 	, packets_forwarded_(0)
 	, t_max_(0)
 	, t_min_(0)
@@ -109,11 +113,14 @@ UwDflooding::UwDflooding()
 	bind("t_dupl_", &t_dupl_);
 } /* UwDflooding::UwDflooding */
 
-UwDflooding::~UwDflooding() { } /* UwDflooding::~UwDflooding */
-
-int UwDflooding::command(int argc, const char* const* argv)
+UwDflooding::~UwDflooding()
 {
-	Tcl& tcl = Tcl::instance();
+} /* UwDflooding::~UwDflooding */
+
+int
+UwDflooding::command(int argc, const char *const *argv)
+{
+	Tcl &tcl = Tcl::instance();
 
 	if (argc == 2) {
 		if (strcasecmp(argv[1], "getpacketsforwarded") == 0) {
@@ -122,8 +129,8 @@ int UwDflooding::command(int argc, const char* const* argv)
 		}
 	} else if (argc == 3) {
 		if (strcasecmp(argv[1], "addr") == 0) {
-			ipAddr_ = static_cast<uint8_t>(atoi(argv[2]));
-			if (ipAddr_ == 0) {
+			ip_addr_ = static_cast<uint8_t>(atoi(argv[2]));
+			if (ip_addr_ == 0) {
 				fprintf(stderr, "0 is not a valid IP address");
 				return TCL_ERROR;
 			}
@@ -133,30 +140,30 @@ int UwDflooding::command(int argc, const char* const* argv)
 	return Module::command(argc, argv);
 } /* UwDflooding::command */
 
-void UwDflooding::recv(Packet* p)
+void
+UwDflooding::recv(Packet *p)
 {
-	hdr_cmn* ch = HDR_CMN(p);
-	hdr_uwip* iph = HDR_UWIP(p);
-	hdr_uwdflooding* flh = HDR_UWDFLOODING(p);
+	hdr_cmn *ch = HDR_CMN(p);
+	hdr_uwip *iph = HDR_UWIP(p);
+	hdr_uwdflooding *flh = HDR_UWDFLOODING(p);
 
 	if (!ch->error()) {
 		if (ch->direction() == hdr_cmn::UP) {
-			// Rule 8: "Receive Notification" - discard my pending relay of that
+			// Rule 8: "Receive Notification": discard my pending relay of that
 			// packet.
 			if (ch->ptype() == PT_UWDFLOODING_NOTIFICATION) {
-				map_source_states::iterator it_src
-					= packet_states_.find(iph->saddr());
+				SourceStateMap::iterator it_src =
+						packet_states_.find(iph->saddr());
 				if (it_src != packet_states_.end()) {
-					map_packet_states::iterator it_pkt
-						= it_src->second.find(ch->uid());
-					if (it_pkt != it_src->second.end()
-						&& it_pkt->second.timer != nullptr) {
-						it_pkt->second.timer->force_cancel();
-						Packet::free(it_pkt->second.timer
-								->pkt()); // cancel first, then free the stored
-										  // copy
-						delete it_pkt->second.timer;
-						it_pkt->second.timer = nullptr;
+					PacketStateMap::iterator it_pkt =
+							it_src->second.find(ch->uid());
+					if (it_pkt != it_src->second.end() &&
+							it_pkt->second.timer_ != nullptr) {
+						it_pkt->second.timer_->force_cancel();
+						// cancel first, then free the stored copy
+						Packet::free(it_pkt->second.timer_->pkt());
+						delete it_pkt->second.timer_;
+						it_pkt->second.timer_ = nullptr;
 					}
 				}
 				Packet::free(p);
@@ -167,19 +174,19 @@ void UwDflooding::recv(Packet* p)
 				std::cerr << "Destination address not set." << std::endl;
 				Packet::free(p);
 				return;
-			} else if (iph->daddr() == ipAddr_) {
+			} else if (iph->daddr() == ip_addr_) {
 				// Rule 7: ONE notification and ONE delivery per packet
-				packet_state& state = packet_states_[iph->saddr()][ch->uid()];
-				if (!state.notified) {
-					state.notified = true;
-					Packet* notif = Packet::alloc();
-					hdr_cmn* ch_ = HDR_CMN(notif);
+				PacketState &state = packet_states_[iph->saddr()][ch->uid()];
+				if (!state.notified_) {
+					state.notified_ = true;
+					Packet *notif = Packet::alloc();
+					hdr_cmn *ch_ = HDR_CMN(notif);
 					ch_->ptype() = PT_UWDFLOODING_NOTIFICATION;
 					ch_->uid() = ch->uid();
 					ch_->direction() = hdr_cmn::DOWN;
-					ch_->prev_hop_ = ipAddr_;
+					ch_->prev_hop_ = ip_addr_;
 					ch_->next_hop() = UWIP_BROADCAST;
-					hdr_uwip* iph_ = HDR_UWIP(notif);
+					hdr_uwip *iph_ = HDR_UWIP(notif);
 					iph_->saddr() = iph->saddr();
 					iph_->daddr() = UWIP_BROADCAST;
 					sendDown(notif);
@@ -188,7 +195,7 @@ void UwDflooding::recv(Packet* p)
 					Packet::free(p); // duplicate: already delivered
 				}
 				return;
-			} else if (iph->saddr() == ipAddr_) {
+			} else if (iph->saddr() == ip_addr_) {
 				// I am the source: free.
 				Packet::free(p);
 				return;
@@ -200,7 +207,7 @@ void UwDflooding::recv(Packet* p)
 				// SendDown: relay or not, by Rules 2-6
 				processCopy(p);
 				return;
-			} else if (iph->daddr() != ipAddr_) {
+			} else if (iph->daddr() != ip_addr_) {
 				// SendDown: relay or not, by Rules 2-6
 				processCopy(p);
 				return;
@@ -215,13 +222,13 @@ void UwDflooding::recv(Packet* p)
 				Packet::free(p);
 				return;
 			}
-			if (iph->daddr() == ipAddr_) {
+			if (iph->daddr() == ip_addr_) {
 				sendUp(p);
 				return;
-			} else { // iph->daddr() != ipAddr_
+			} else { // iph->daddr() != ip_addr_
 				// Rule 1: a new packet from the application layer is sent down
 				// to the MAC layer immediately with hop counter set to 1.
-				ch->prev_hop_ = ipAddr_;
+				ch->prev_hop_ = ip_addr_;
 				ch->next_hop() = UWIP_BROADCAST;
 				ch->size() += sizeof(hdr_uwdflooding);
 				flh->hop() = 1;
@@ -239,62 +246,64 @@ void UwDflooding::recv(Packet* p)
 	}
 } /* UwDflooding::recv */
 
-void UwDflooding::processCopy(Packet* p)
+void
+UwDflooding::processCopy(Packet *p)
 {
-	hdr_cmn* ch = HDR_CMN(p);
-	hdr_uwip* iph = HDR_UWIP(p);
-	hdr_uwdflooding* flh = HDR_UWDFLOODING(p);
+	hdr_cmn *ch = HDR_CMN(p);
+	hdr_uwip *iph = HDR_UWIP(p);
+	hdr_uwdflooding *flh = HDR_UWDFLOODING(p);
 
-	map_packet_states& src_states = packet_states_[iph->saddr()];
+	PacketStateMap &src_states = packet_states_[iph->saddr()];
 	const bool first = (src_states.find(ch->uid()) == src_states.end());
-	packet_state& state = src_states[ch->uid()];
+	PacketState &state = src_states[ch->uid()];
 
 	if (first) {
 		// Rule 2: first time a given packet from and to other nodes is
 		// encountered, schedule for forwarding after a delay drawn uniformly
 		// from [Tmin, Tmax].
-		state.hop = flh->hop();
-		state.timestamp = Scheduler::instance().clock();
+		state.hop_ = flh->hop();
+		state.timestamp_ = Scheduler::instance().clock();
 		// copy that will be sent when the timer fires (hop is set in doForward)
-		Packet* relay = p->copy();
-		hdr_cmn* rch = HDR_CMN(relay);
+		Packet *relay = p->copy();
+		hdr_cmn *rch = HDR_CMN(relay);
 		rch->direction() = hdr_cmn::DOWN;
-		rch->prev_hop_ = ipAddr_;
+		rch->prev_hop_ = ip_addr_;
 		rch->next_hop() = UWIP_BROADCAST;
-		state.timer = new UwdfloodingHandler(this, relay);
-		state.timer->sched(RNG::defaultrng()->uniform(t_min_, t_max_));
-	} else if (state.timer == nullptr) {
+		state.timer_ = new UwdfloodingHandler(this, relay);
+		state.timer_->sched(RNG::defaultrng()->uniform(t_min_, t_max_));
+	} else if (state.timer_ == nullptr) {
 		// already relayed or the relay canceled: the duplicate is discarded
-	} else if (flh->hop() < state.hop) {
-		// Rule 3: a duplicate with a lower hop counter (having travelled fewer
+	} else if (flh->hop() < state.hop_) {
+		// Rule 3: a duplicate with a lower hop counter (having traveled fewer
 		// hops) updates the hop counter of the packet to be forwarded.
-		state.hop = flh->hop();
-	} else if (flh->hop() > state.hop
-		&& Scheduler::instance().clock() - state.timestamp <= t_dupl_) {
+		state.hop_ = flh->hop();
+	} else if (flh->hop() > state.hop_ &&
+			Scheduler::instance().clock() - state.timestamp_ <= t_dupl_) {
 		// Rules 4-6: count duplicates with a higher hop counter within t_dupl_;
 		// cancel the relay if nd > NDupl - r, r ~ U(0,1)
-		state.nd++;
-		if (state.nd > n_dupl_ - RNG::defaultrng()->uniform_double()) {
-			state.timer->force_cancel();
-			Packet::free(
-				state.timer->pkt()); // cancel first, then free the stored copy
-			delete state.timer;
-			state.timer = nullptr;
+		state.nd_++;
+		if (state.nd_ > n_dupl_ - RNG::defaultrng()->uniform_double()) {
+			state.timer_->force_cancel();
+			// cancel first, then free the stored copy
+			Packet::free(state.timer_->pkt());
+			delete state.timer_;
+			state.timer_ = nullptr;
 		}
 	}
-	// else: same hop counter (or a late higher one) - not covered by the rules
-	// -> free
+	// else: same hop counter, or a higher one after t_dupl_: not covered by
+	// the rules, the copy is only freed
 	Packet::free(p);
 } /* UwDflooding::processCopy */
 
-void UwDflooding::doForward(Packet* p)
+void
+UwDflooding::doForward(Packet *p)
 {
-	hdr_uwdflooding* fh = HDR_UWDFLOODING(p);
-	packet_state& state
-		= packet_states_[HDR_UWIP(p)->saddr()][HDR_CMN(p)->uid()];
-	fh->hop() = state.hop + 1;
-	state.timer = nullptr; // relayed; the handler is still inside expire(): do
-						   // not delete it here
+	hdr_uwdflooding *fh = HDR_UWDFLOODING(p);
+	PacketState &state =
+			packet_states_[HDR_UWIP(p)->saddr()][HDR_CMN(p)->uid()];
+	fh->hop() = state.hop_ + 1;
+	// relayed; the handler is still inside expire(): do not delete it here
+	state.timer_ = nullptr;
 	packets_forwarded_++;
 	sendDown(p);
 } /* UwDflooding::doForward */

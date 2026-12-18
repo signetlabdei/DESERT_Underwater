@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2017 Regents of the SIGNET lab, University of Padova.
+// Copyright (c) 2026 Regents of the SIGNET lab, University of Padova.
 // All rights reserved.
 //
 // Redistribution and use in source and binary forms, with or without
@@ -36,12 +36,14 @@ extern EmbeddedTcl MUwCPDfloodingInitTclCode;
 packet_t PT_UWCPDFLOODING;
 packet_t PT_UWCPDFLOODING_NOTIFICATION;
 
-// Tcl calls only <Library>_Init() on "load libuwcpdflooding.so": every packet type has to be registered here
+// Tcl calls only <Library>_Init() on "load libuwcpdflooding.so": every packet
+// type has to be registered here
 extern "C" int
 Uwcpdflooding_Init()
 {
 	PT_UWCPDFLOODING = p_info::addPacket("CPDFLOODING");
-	PT_UWCPDFLOODING_NOTIFICATION = p_info::addPacket("CPDFLOODING_NOTIFICATION");
+	PT_UWCPDFLOODING_NOTIFICATION =
+			p_info::addPacket("CPDFLOODING_NOTIFICATION");
 	MUwCPDfloodingInitTclCode.load();
 	return 0;
 }

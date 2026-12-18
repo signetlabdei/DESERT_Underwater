@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2017 Regents of the SIGNET lab, University of Padova.
+// Copyright (c) 2026 Regents of the SIGNET lab, University of Padova.
 // All rights reserved.
 //
 // Redistribution and use in source and binary forms, with or without
@@ -28,11 +28,11 @@
 //
 
 /**
- * @file   uwdflooding.cpp
+ * @file   uwdflooding.h
  * @author Mikhail Kuznetsov
  * @version 1.0.0
  *
- * \brief Implements UwDflooding class: DFlood.
+ * \brief DFlood: flooding with duplicate counting and adaptive back-off.
  *
  * DFlood: R. Otnes, S. Haavik, "Duplicate reduction with adaptive backoff for a
  * flooding-based underwater network protocol", OCEANS 2013 MTS/IEEE Bergen.
@@ -117,59 +117,87 @@ private:
 	 * State of one packet on this node. A packet is identified by the pair
 	 * (source address, uid).
 	 */
-	struct packet_state {
-		uint8_t hop = 0; /**< Smallest hop counter received. */
-		double nd = 0; /**< Number of duplicates received with a higher hop
-						  counter. */
-		double timestamp = 0.0; /**< Time of the first copy: duplicates are
-								   counted within t_dupl_ from it. */
-		bool notified = false; /**< True if this node is the destination and
-								  has already sent the notification and
-								  delivered the packet to the upper
-								  layers; later copies are discarded. */
-		UwdfloodingHandler *timer = nullptr; /**< Relay timer; after the first
-												copy nullptr means the
-												packet is already relayed or
-												the relay cancelled. */
+	struct PacketState {
+		uint8_t hop_ = 0; /**< Smallest hop counter received. */
+		double nd_ = 0; /**< Number of duplicates received with a higher hop
+						   counter. */
+		double timestamp_ = 0.0; /**< Time of the first copy: duplicates are
+									counted within t_dupl_ from it. */
+		bool notified_ = false; /**< True if this node is the destination and
+								   has already sent the notification and
+								   delivered the packet to the upper
+								   layers; later copies are discarded. */
+		UwdfloodingHandler *timer_ = nullptr; /**< Relay timer; after the
+												 first copy nullptr means the
+												 packet is already relayed or
+												 the relay cancelled. */
 	};
 
-	typedef std::map<uint16_t, packet_state>
-			map_packet_states; /**< Typedef for the states of the packets of
-								  one source (uid, packet_state). */
-	typedef std::map<uint8_t, map_packet_states>
-			map_source_states; /**< Typedef for the states of the packets of
-								  all sources (saddr, map_packet_states). */
+	typedef std::map<uint16_t, PacketState>
+			PacketStateMap; /**< Typedef for the states of the packets of
+								  one source (uid, PacketState). */
+	typedef std::map<uint8_t, PacketStateMap>
+			SourceStateMap; /**< Typedef for the states of the packets of
+								  all sources (saddr, PacketStateMap). */
 
-	uint8_t ipAddr_; /**< IP address of this node. */
+	uint8_t ip_addr_; /**< IP address of this node. */
 	long packets_forwarded_; /**< Number of packets relayed by this node. */
 	double t_max_; /**< Maximum delay before a relay [s]. */
 	double t_min_; /**< Minimum delay before a relay [s]. */
-	double n_dupl_; /**< Threshold on the number of duplicates */
+	double n_dupl_; /**< Threshold on the number of duplicates. */
 	double t_dupl_; /**< Active time window after the first copy for counting
 						 duplicates [s]. */
-	map_source_states packet_states_; /**< States of all the packets received
+	SourceStateMap packet_states_; /**< States of all the packets received
 										 by this node. */
 
 	/**
-	 * Not copyable
+	 * Copy constructor deleted: a UwDflooding object cannot be copied.
 	 */
 	UwDflooding(const UwDflooding &) = delete;
+
+	/**
+	 * Copy assignment deleted: a UwDflooding object cannot be copied.
+	 */
 	UwDflooding &operator=(const UwDflooding &) = delete;
 };
 
+/**
+ * Relay timer of one packet: when it expires, the stored copy is relayed.
+ */
 class UwdfloodingHandler : public TimerHandler
 {
 public:
+	/**
+	 * Constructor of UwdfloodingHandler class.
+	 *
+	 * @param m Module that owns the timer.
+	 * @param p Copy of the packet to relay.
+	 */
 	UwdfloodingHandler(UwDflooding *m, Packet *p);
-	virtual ~UwdfloodingHandler();
+
+	/**
+	 * Destructor of UwdfloodingHandler class.
+	 */
+	~UwdfloodingHandler() = default;
+
+	/**
+	 * Returns the copy of the packet to relay.
+	 *
+	 * @return Pointer to the stored packet.
+	 */
 	Packet *pkt() const;
 
 protected:
+	/**
+	 * Relays the stored copy through the module.
+	 *
+	 * @param e Expired event.
+	 */
 	void expire(Event *e);
 
 private:
-	UwDflooding *module_;
-	Packet *pkt_;
+	UwDflooding *module_; /**< Module that owns the timer. */
+	Packet *pkt_; /**< Copy of the packet to relay. */
 };
 
 #endif // UWDFLOODING_H

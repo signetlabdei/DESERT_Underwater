@@ -25,6 +25,7 @@ RUN echo "deb http://deb.debian.org/debian bookworm-backports main" > /etc/apt/s
                 libxmu-dev \
                 libxmu-headers \
                 libxt-dev \
+                libssl-dev \
                 pkg-config \
         && apt-get install -y --no-install-recommends -t bookworm-backports cmake \
         && rm -rf /var/lib/apt/lists/*
