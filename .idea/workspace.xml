@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="AirWorkflowSchedules"><![CDATA[{}]]></component>
+  <component name="AutoImportSettings">
+    <option name="autoReloadType" value="SELECTIVE" />
+  </component>
+  <component name="BackendCodeEditorMiscSettings">
+    <option name="/Default/Environment/Hierarchy/GeneratedFilesCacheKey/Timestamp/@EntryValue" value="3" type="long" />
+    <option name="/Default/Housekeeping/FeatureSuggestion/FeatureSuggestionManager/DisabledSuggesters/=SwitchToGoToActionSuggester/@EntryIndexedValue" value="true" type="bool" />
+  </component>
+  <component name="CMakeProjectFlavorService">
+    <option name="flavorId" value="CMakePlainProjectFlavor" />
+  </component>
+  <component name="CMakeSettings">
+    <configurations>
+      <configuration PROFILE_NAME="Debug" ENABLED="true" CONFIG_NAME="Debug" />
+    </configurations>
+  </component>
+  <component name="ChangeListManager">
+    <list default="true" id="1a58cb35-2cf4-4d80-a3d7-8eb6ac383f17" name="Changes" comment="UWDFLOOD, CP-FLOOD, CP-DFLOOD">
+      <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/DESERT_Framework/DESERT/Makefile.am" beforeDir="false" afterPath="$PROJECT_DIR$/DESERT_Framework/DESERT/Makefile.am" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/DESERT_Framework/DESERT/configure.ac" beforeDir="false" afterPath="$PROJECT_DIR$/DESERT_Framework/DESERT/configure.ac" afterDir="false" />
+    </list>
+    <option name="SHOW_DIALOG" value="false" />
+    <option name="HIGHLIGHT_CONFLICTS" value="true" />
+    <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
+    <option name="LAST_RESOLUTION" value="IGNORE" />
+  </component>
+  <component name="Git.Settings">
+    <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
+  </component>
+  <component name="HighlightingSettingsPerFile">
+    <setting file="mock:///home/mike/CLionProjects/DESERT_Underwater/DESERT_Framework/DESERT/network/uwcpdflooding/uwcpdflooding.cpp" root0="SKIP_HIGHLIGHTING" />
+    <setting file="mock:///home/mike/CLionProjects/DESERT_Underwater/DESERT_Framework/DESERT/network/uwflooding/uwflooding.cpp" root0="SKIP_HIGHLIGHTING" />
+  </component>
+  <component name="NextEditCompletionFeaturesState">
+    <decayedCancelled>
+      <entry key="MS100" value="1.659753955386447" />
+      <entry key="MS500" value="1.9201876506248752" />
+      <entry key="S2" value="1.9794202975869268" />
+      <entry key="S5" value="1.9917167307382933" />
+      <entry key="S10" value="1.9958497530945067" />
+      <entry key="S30" value="1.9987141530013803" />
+      <entry key="S60" value="2.024430636535893" />
+      <entry key="M2" value="2.439899482214704" />
+      <entry key="M5" value="5.311845310349343" />
+      <entry key="M10" value="10.532792806740757" />
+      <entry key="M15" value="14.643798548200252" />
+      <entry key="M30" value="21.794179542815176" />
+      <entry key="H1" value="27.349108372156532" />
+      <entry key="H2" value="30.862701367541682" />
+      <entry key="H4" value="32.84603656713101" />
+      <entry key="D1" value="34.62847231561292" />
+      <entry key="W1" value="34.9466082979409" />
+    </decayedCancelled>
+    <decayedSelected>
+      <entry key="MS100" value="0.0" />
+      <entry key="MS500" value="0.0" />
+      <entry key="S2" value="4.576170628086596E-304" />
+      <entry key="S5" value="4.6153100721367955E-122" />
+      <entry key="S10" value="2.148327273051476E-61" />
+      <entry key="S30" value="5.989172391728979E-21" />
+      <entry key="S60" value="7.738974345305053E-11" />
+      <entry key="M2" value="8.797144050943495E-6" />
+      <entry key="M5" value="0.00950028603835864" />
+      <entry key="M10" value="0.09746941078286378" />
+      <entry key="M15" value="0.2117933048195265" />
+      <entry key="M30" value="0.46021006596936426" />
+      <entry key="H1" value="0.6783878433236877" />
+      <entry key="H2" value="0.8236430314910015" />
+      <entry key="H4" value="0.9075478122341555" />
+      <entry key="D1" value="0.9839618318732175" />
+      <entry key="W1" value="0.9976929266185306" />
+    </decayedSelected>
+    <decayedShown>
+      <entry key="MS100" value="1.6143678961937376" />
+      <entry key="MS500" value="1.9095693368011428" />
+      <entry key="S2" value="1.9766781395483681" />
+      <entry key="S5" value="1.99061259462901" />
+      <entry key="S10" value="1.9952964627487082" />
+      <entry key="S30" value="1.998529427894894" />
+      <entry key="S60" value="2.024335118334563" />
+      <entry key="M2" value="2.4398300469864598" />
+      <entry key="M5" value="5.321158861359184" />
+      <entry key="M10" value="10.629732963598405" />
+      <entry key="M15" value="14.854862453974018" />
+      <entry key="M30" value="22.25360356924982" />
+      <entry key="H1" value="28.02691297249689" />
+      <entry key="H2" value="31.685988419935896" />
+      <entry key="H4" value="33.75338764044029" />
+      <entry key="D1" value="35.61239849606056" />
+      <entry key="W1" value="35.94429605782389" />
+    </decayedShown>
+  </component>
+  <component name="ProjectColorInfo"><![CDATA[{
+  "associatedIndex": 4,
+  "fromUser": false
+}]]></component>
+  <component name="ProjectId" id="3NchpNyhm51CmIVIo9RCo1iMSTR" />
+  <component name="ProjectStatusUIService"><![CDATA[{
+  "uiKindId": "Widget"
+}]]></component>
+  <component name="ProjectViewState">
+    <option name="hideEmptyMiddlePackages" value="true" />
+    <option name="showLibraryContents" value="true" />
+  </component>
+  <component name="PropertiesComponent"><![CDATA[{
+  "keyToString": {
+    "CidrDebugProfileConversion": "true",
+    "CidrDebugProfileConversion262": "true",
+    "ModuleVcsDetector.initialDetectionPerformed": "true",
+    "RunOnceActivity.RadMigrateCodeStyle": "true",
+    "RunOnceActivity.ShowReadmeOnStart": "true",
+    "RunOnceActivity.cidr.known.project.marker": "true",
+    "RunOnceActivity.git.unshallow": "true",
+    "RunOnceActivity.readMode.enableVisualFormatting": "true",
+    "RunOnceActivity.typescript.service.memoryLimit.init": "true",
+    "cf.advertisement.text.overridden": "true",
+    "cf.first.check.clang-format": "false",
+    "cidr.known.project.marker": "true",
+    "git-widget-placeholder": "master",
+    "node.js.detected.package.eslint": "true",
+    "node.js.detected.package.tslint": "true",
+    "node.js.selected.package.eslint": "(autodetect)",
+    "node.js.selected.package.tslint": "(autodetect)",
+    "nodejs_package_manager_path": "npm",
+    "python.packages.toolwindow.project.migrated.to.right.top.v2": "true",
+    "rider.solution.caches.last.open.build": "CL-263.9005.81",
+    "rider.solution.caches.last.open.time": "1797552448670"
+  }
+}]]></component>
+  <component name="SelectedDebugProfileService"><![CDATA[{
+  "modificationCount": 1
+}]]></component>
+  <component name="TaskManager">
+    <task active="true" id="Default" summary="Default task">
+      <changelist id="1a58cb35-2cf4-4d80-a3d7-8eb6ac383f17" name="Changes" comment="" />
+      <created>1797552447231</created>
+      <option name="number" value="Default" />
+      <option name="presentableId" value="Default" />
+      <updated>1797552447231</updated>
+    </task>
+    <servers />
+  </component>
+  <component name="TypeScriptGeneratedFilesManager">
+    <option name="version" value="3" />
+  </component>
+  <component name="VcsManagerConfiguration">
+    <MESSAGE value="UWDFLOOD, CP-FLOOD, CP-DFLOOD" />
+    <option name="LAST_COMMIT_MESSAGE" value="UWDFLOOD, CP-FLOOD, CP-DFLOOD" />
+  </component>
+</project>
