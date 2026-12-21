@@ -1,10 +1,11 @@
-# Author: Davide Costa
-# Version: 1.0.0
 # ----------------------------------------------------------------------------------
 # This script depicts a complete stack in which a node sends data to another one  
 # through a SuM modem. It does not make use of the signaling, so it can be used also
 # in combination with the JANUS modulation.
 # ----------------------------------------------------------------------------------
+# Author: Davide Costa <costadavid@dei.unipd.it>
+# Version: 1.0.0
+#
 # Stack
 #              Node
 #   +--------------------------+

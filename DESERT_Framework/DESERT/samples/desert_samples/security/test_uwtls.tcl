@@ -1,9 +1,13 @@
 # ----------------------------------------------------------------------------------
 # This script depicts a very simple but complete stack in which multiple nodes send encrypted data
 # to a common sink. The second node is used by the first one as a relay to send data to the sink.
+#
 # The routes are configured by using UW/STATICROUTING.
 # The application used to generate data is UW/APPLICATION and the tested module is UW/TLS.
 # ----------------------------------------------------------------------------------
+# Author: Davide Costa <costadavid@dei.unipd.it>
+# Version: 1.0.0
+#
 # Stack
 #             Node 1                         Node 2                        Sink
 #   +--------------------------+   +--------------------------+   +-------------+------------+
