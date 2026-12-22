@@ -55,7 +55,8 @@ ActionResult PPOAgent::act(const torch::Tensor& state) {
     const auto [logits, value] = policy_->forward(input);
 
     if (!torch::isfinite(logits).all().item<bool>() || !torch::isfinite(value).all().item<bool>()) {
-        throw std::runtime_error("Policy forward produced NaN or Inf values" + std::string(" logits: ") + logits.toString() + " value: " + value.toString());
+        throw std::runtime_error("Policy forward produced NaN or Inf values" + 
+                std::string(" logits: ") + logits.toString() + " value: " + value.toString());
     }
 
     // Clip logits for numerical stability
@@ -64,7 +65,8 @@ ActionResult PPOAgent::act(const torch::Tensor& state) {
     std::cout << "UwMultiTrafficRl::act: logits: " << safe_logits << std::endl;
 
     if (!torch::isfinite(safe_logits).all().item<bool>()) {
-        throw std::runtime_error("Clamped logits contain NaN or Inf values" + std::string(" logits: ") + safe_logits.toString());
+        throw std::runtime_error("Clamped logits contain NaN or Inf values" + 
+                std::string(" logits: ") + safe_logits.toString());
     }
 
     ActionResult result;
@@ -72,7 +74,8 @@ ActionResult PPOAgent::act(const torch::Tensor& state) {
 
     const auto probabilities = safe_logits.softmax(-1, torch::kFloat32);
     if (!torch::isfinite(probabilities).all().item<bool>()) {
-        throw std::runtime_error("Softmax produced NaN or Inf probabilities" + std::string(" probabilities: ") + probabilities.toString());
+        throw std::runtime_error("Softmax produced NaN or Inf probabilities" + 
+                std::string(" probabilities: ") + probabilities.toString());
     }
 
     if (mode_ == AgentMode::Eval) {

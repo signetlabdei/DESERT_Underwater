@@ -29,7 +29,6 @@ private:
     double dot_product(const std::vector<double>& lhs, const std::vector<double>& rhs) const;
     int64_t greedy_action(const torch::Tensor& state) const;
     int64_t sample_action() const;
-    double normalize_reward(const Transition& transition) const;
     void append_log_line(const Transition& transition, double normalized_reward);
     void save_model(const std::string& path) const;
     void load_model(const std::string& path);

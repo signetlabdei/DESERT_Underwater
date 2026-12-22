@@ -1,8 +1,6 @@
 #include "rl/Agent.h"
 #include <fstream>
 
-
-
 namespace rl {
 
 Agent::Agent(const AgentConfig& config) : config_(config) {
@@ -19,50 +17,9 @@ Agent::get_nth_last_state(std::size_t n) const {
 
 void
 Agent::write_header() {
+
     std::ofstream outfile;
     outfile.open(config_.output_path);
-    // outfile << "Acoustic State/Acoustic Last Noise,"
-    //         << "Acoustic State/Acoustic Instant Noise,"
-    //         << "Optical State/Optical Last Noise,"
-    //         << "Optical State/Optical Instant Noise,"
-    //         << "Acoustic State/Acoustic Last Rx Power,"
-    //         << "Optical State/Optical Last Rx Power,"
-    //         << "State/Depth,"
-    //         << "Optical State/Attenuation,"
-    //         << "State/Distance,"
-    //         << "State/Packet Size,"
-    //         << "Acoustic State/Acoustic Queue Length,"
-    //         << "Optical State/Optical Queue Length,"
-    //         << "Optical State/Temperature,"
-    //         << "Acoustic State/Shipping,"
-    //         << "Acoustic State/Wind Speed,"
-    //         << "State/Data Type,"
-    //         << "State/Wait Queue Length,"
-    //         << "Action/Acoustic,"
-    //         << "Action/Optical,"
-    //         << "Action/Wait,"
-    //         << "Action/Drop,"
-    //         << "Reward/Reward,"
-    //         << "Timestamp/Action Time,"
-    //         << "Packet_uid/Packet_uid,"
-    //         << "Acoustic State/Normalized Acoustic Last Noise,"
-    //         << "Acoustic State/Normalized Acoustic Instant Noise,"
-    //         << "Optical State/Normalized Optical Last Noise,"
-    //         << "Optical State/Normalized Optical Instant Noise,"
-    //         << "Acoustic State/Normalized Acoustic Last Rx Power,"
-    //         << "Optical State/Normalized Optical Last Rx Power,"
-    //         << "State/Normalized Depth,"
-    //         << "Optical State/Normalized Attenuation,"
-    //         << "State/Normalized Distance,"
-    //         << "State/Normalized Packet Size,"
-    //         << "Acoustic State/Normalized Acoustic Queue Length,"
-    //         << "Optical State/Normalized Optical Queue Length,"
-    //         << "Optical State/Normalized Temperature,"
-    //         << "Acoustic State/Normalized Shipping,"
-    //         << "Acoustic State/Normalized Wind Speed,"
-    //         << "State/Normalized Data Type,"
-    //         << "State/Normalized Wait Queue Length,"
-    //         << "State/Rx Time\n";
 
     outfile << "Packet_uid/Packet_uid,"
             << "Timestamp/Generation Time,"

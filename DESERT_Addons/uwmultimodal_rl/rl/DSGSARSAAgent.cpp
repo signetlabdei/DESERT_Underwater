@@ -186,7 +186,6 @@ void DSGSARSAAgent::append_log_line(const Transition& transition, double normali
         outfile << "," << (transition.action == action ? 1 : 0);
     }
 
-    // outfile << "," << transition.reward << ",0,0,0," << transition.reward << "," << transition.jitter << "\n"; DONE
 }
 
 void DSGSARSAAgent::save_model(const std::string& path) const {

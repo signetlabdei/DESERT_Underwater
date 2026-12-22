@@ -25,7 +25,8 @@ public:
     void store_state(const torch::Tensor& state);
     torch::Tensor get_nth_last_state(std::size_t n) const;
     void write_header();
-    void logTransition(int uid, State s, int a, double r, double generation_time, double action_time, double rx_time, bool received, double delay);
+    void logTransition(int uid, State s, int a, double r, double generation_time, 
+            double action_time, double rx_time, bool received, double delay);
 
 protected:
     CircularArray<torch::Tensor> state_buffer_{2}; // Buffer to store the last 2 states
