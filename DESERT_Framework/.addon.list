@@ -11,12 +11,14 @@ packer_uwufetch
 packer_uwranging_tdoa
 uwrov
 uwtracker
-uwswarm_control (requires uwrov and uwtracker)
+uwswarm_control       (requires uwrov and uwtracker)
 uwmulti_stack_controller
 uwmulti_traffic_control
 uwmulti_destination
 uwmphy_modem
 ms2c_evologics_lowlev (requires uwmphy_modem)
-wossgmmob3D    (requires WOSS)
-wossgroupmob3D (requires WOSS)
-ALL            (installs all addons)
+uwquantum
+uwbb84                (requires uwquantum)
+wossgmmob3D           (requires WOSS)
+wossgroupmob3D        (requires WOSS)
+ALL                   (installs all addons)
