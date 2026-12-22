@@ -34,8 +34,8 @@
  * \brief file to initialize the libuwmultimodal_rl.so library
  */
 
-#include <tclcl.h>
 #include <clmessage.h>
+#include <tclcl.h>
 
 extern EmbeddedTcl UwMultiModalRlInitTclCode;
 ClMessage_t CLMSG_INFO_VEC_POINTER;

@@ -70,7 +70,6 @@ CsmaAlohaRl::~CsmaAlohaRl()
 {
 }
 
-
 int
 CsmaAlohaRl::command(int argc, const char *const *argv)
 {
@@ -95,7 +94,6 @@ CsmaAlohaRl::crLayCommand(ClMessage *m)
 	}
 }
 
-
 void
 CsmaAlohaRl::recvFromUpperLayers(Packet *p)
 {
@@ -114,7 +112,8 @@ CsmaAlohaRl::recvFromUpperLayers(Packet *p)
 		incrDiscardedPktsTx();
 		if (info_vec_ptr != nullptr) {
 			hdr_cmn *ch = HDR_CMN(p);
-			for (auto it = info_vec_ptr->begin(); it != info_vec_ptr->end(); it++) {
+			for (auto it = info_vec_ptr->begin(); it != info_vec_ptr->end();
+					it++) {
 				if (it->packet_id_ == ch->uid() && it->action_ != 2) {
 					it->delay_ = -1;
 				}
@@ -128,7 +127,8 @@ int
 CsmaAlohaRl::recvSyncClMsg(ClMessage *m)
 {
 	if (m->type() == CLMSG_INFO_VEC_POINTER) {
-		std::vector<Info> *v = dynamic_cast<ClMsgInfoVecPointer *>(m)->getInfoVecPointer();
+		std::vector<Info> *v =
+				dynamic_cast<ClMsgInfoVecPointer *>(m)->getInfoVecPointer();
 		info_vec_ptr = v;
 		return 0;
 	} else {

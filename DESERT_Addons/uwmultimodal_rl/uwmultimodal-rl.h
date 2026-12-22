@@ -36,13 +36,13 @@
 #ifndef UWMULTIMODAL_RL_H
 #define UWMULTIMODAL_RL_H
 
-#include <timer-handler.h>
 #include "rl/Agent.h"
 #include "uwmulti-traffic-control.h"
 #include "uwopticalstats-phy.h"
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <timer-handler.h>
 #include <torch/torch.h>
 
 class UwMultiModalRl; // Forward declaration of the UwMultiModalRl class

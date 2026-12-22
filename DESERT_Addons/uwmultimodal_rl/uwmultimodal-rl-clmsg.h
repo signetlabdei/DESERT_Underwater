@@ -35,9 +35,9 @@
 #ifndef UWMULTIMODAL_RL_CLMSG_H
 #define UWMULTIMODAL_RL_CLMSG_H
 
-#include <timer-handler.h>
 #include <clmessage.h>
 #include <packet.h>
+#include <timer-handler.h>
 #include <uwmultimodal-rl.h>
 
 extern ClMessage_t CLMSG_INFO_VEC_POINTER;

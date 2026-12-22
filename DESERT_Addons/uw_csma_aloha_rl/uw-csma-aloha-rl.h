@@ -77,10 +77,10 @@ public:
 	virtual int crLayCommand(ClMessage *m);
 
 protected:
-	virtual int recvSyncClMsg(ClMessage* m);
+	virtual int recvSyncClMsg(ClMessage *m);
 	virtual void recvFromUpperLayers(Packet *p) override;
 	void sendQueuePointerClmsg(int type);
-	
+
 	std::vector<Info> *info_vec_ptr;
 };
 
