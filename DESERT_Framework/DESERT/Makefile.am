@@ -78,6 +78,9 @@ SUBDIRS = m4 \
     application/uwApplication \
     network/uwstaticrouting \
     network/uwflooding \
+	network/uwcpdflooding \
+    network/uwcpflooding \
+    network/uwdflooding \
     network/uwsun \
     network/uwicrp \
     network/uwPositionBasedRouting \
